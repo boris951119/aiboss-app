@@ -1,0 +1,791 @@
+#!/usr/bin/env python3
+"""求职台（本地网页，只用标准库起服务）。
+
+三个区对应三种真相
+------------------
+左栏「人」：简历 → AI 判断适合什么岗位族。
+中栏「意图」：对话 → 目标卡（必须点确认才生效）→ 开始/暂停投递。
+右栏「事实」：投过哪些岗，同时是下一轮去重的账本。
+
+为什么上传用裸 body 而不是 multipart
+------------------------------------
+标准库解析 multipart 以前靠 cgi 模块，3.13 已经移除；引 python-multipart
+或 werkzeug 又只为传一个文件。所以约定：请求体就是文件字节，文件名放
+X-Filename 头（URI 编码，中文名不会乱码）。前端 fetch 直接传 File 对象。
+
+为什么在这里做去重提示而不是在引擎里
+------------------------------------
+引擎（cdp_run）只做"该不该再投一次"的硬判断——重复就跳过，不给用户看。
+但用户需要知道"我投过这家公司的另一个岗"。这是提示，不是否决，所以放在
+只读接口里算，不进去重闸。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+import threading
+import traceback
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src import apicfg, autotune, browser, dedupe, feedback, flywheel, goal, keywords, market, resume_io, runner, searchplan, session  # noqa: E402
+
+# 手动触发飞轮的后台任务状态。真搜要几分钟，不能放在请求里同步等。
+_FLYWHEEL: dict = {"running": False, "started_at": "", "done_at": "",
+                   "result": None, "error": ""}
+
+INDEX = Path(__file__).resolve().parent / "index.html"
+REPORT_DIR = ROOT / "data" / "visual" / "report"
+MARKET_FILE = ROOT / "data" / "market.json"
+MARKET_STATUS = ROOT / "data" / "market" / "status.json"
+JOB_URL = "https://www.zhipin.com/job_detail/{}.html"
+
+
+# ---------------------------------------------------------------- 市场行情
+def _market_status() -> dict:
+    """取数任务的状态。**在跑**这件事要跨请求存在——刷新一次页面不该丢进度。"""
+    try:
+        return json.loads(MARKET_STATUS.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"state": "idle"}
+
+
+def _market() -> dict:
+    """页面读的市场快照：数据 + 这次取数的状态，缺哪个都不假装算过。"""
+    data = None
+    try:
+        data = json.loads(MARKET_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        pass
+    return {
+        "data": data,
+        "status": _market_status(),
+        "brief": market.brief(data) if data else "",
+        "ranking": market.ranking(data) if data else None,
+        "note": ("每城只看搜索首页 15 张，能比达标密度和薪资，"
+                 "比不了哪个方向机会绝对多（BOSS 不给总岗位数）"),
+    }
+
+
+def _market_begin() -> dict:
+    """**同步**写「在跑」：POST 的响应和紧接着的轮询都要看见它。
+
+    放在线程里写会有一个几百毫秒的窗口——页面收到 200 却还看见 idle，
+    以为没启动。这不是显示问题，是状态机的竞态。
+    """
+    from datetime import datetime
+
+    st = {"state": "running", "started_at": datetime.now().isoformat(timespec="seconds")}
+    MARKET_STATUS.parent.mkdir(parents=True, exist_ok=True)
+    MARKET_STATUS.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    return st
+
+
+def _market_refresh() -> None:
+    """后台取数线程：搜一遍（约 2-3 分钟），不点卡、不判定、不投递。"""
+    from datetime import datetime
+
+    import market_probe
+
+    def put(st: dict) -> None:
+        # 合并而不是覆盖：done/error 别把 running 时记下的 started_at 抹掉。
+        merged = {**_market_status(), **st}
+        MARKET_STATUS.parent.mkdir(parents=True, exist_ok=True)
+        MARKET_STATUS.write_text(json.dumps(merged, ensure_ascii=False), encoding="utf-8")
+
+    try:
+        dump = asyncio.run(market_probe.collect(draft=True))
+        raw_dir = MARKET_STATUS.parent / "raw"
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        raw = raw_dir / f"{datetime.now():%Y%m%d_%H%M}.json"
+        raw.write_text(json.dumps(dump, ensure_ascii=False), encoding="utf-8")
+        market_probe.report(raw, draft=True)
+        put({"state": "done", "started_at": dump.get("ts", ""),
+             "finished_at": datetime.now().isoformat(timespec="seconds"),
+             "source": str(raw), "rows": len(dump.get("rows") or [])})
+    except Exception as e:  # noqa: BLE001 —— 取数失败要说出来，不能一直转圈
+        put({"state": "error", "finished_at": datetime.now().isoformat(timespec="seconds"),
+             "error": f"{type(e).__name__}: {e}"})
+
+
+# ---------------------------------------------------------------- 投递记录
+def _records() -> list[dict]:
+    """全部投递记录，按 jobid 去重（空跑被真投覆盖）。"""
+    dedup: dict[str, dict] = {}
+    for path in sorted(REPORT_DIR.glob("visual_*.jsonl")):
+        day = path.stem.replace("visual_", "")
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            rec["day"] = day
+            key = str(rec.get("jobid") or f"{rec.get('title')}|{rec.get('company')}")
+            old = dedup.get(key)
+            if old is None or (old.get("dry") and not rec.get("dry")):
+                rec["key"] = key
+                dedup[key] = rec
+    items = list(dedup.values())
+    for r in items:
+        jid = str(r.get("jobid") or "")
+        r["url"] = JOB_URL.format(jid) if jid else ""
+        r["done"] = bool(r.get("greeted"))
+    items.sort(key=lambda r: (r.get("time") or ""), reverse=True)
+    return items
+
+
+def _applied(only_real: bool = True) -> list[dict]:
+    """右栏用：真投出去的那些（空跑不算"投过"）。"""
+    rows = _records()
+    if only_real:
+        rows = [r for r in rows if not r.get("dry")]
+    return rows
+
+
+def _index() -> dedupe.Index:
+    return dedupe.Index(_applied(only_real=True))
+
+
+# ---------------------------------------------------------------- 组装状态
+def _state() -> dict:
+    res = resume_io.current()
+    st = goal.load()
+    ses = session.load()
+    applied = _applied()
+    now = runner.status()
+    # 一次读盘，别在 items 循环里反复读（SPEC 63.4）
+    rated = feedback.latest()
+
+    return {
+        "resume": {
+            "filename": res.get("filename", ""),
+            "chars": res.get("chars", 0),
+            "uploaded_at": res.get("uploaded_at", ""),
+            "source": res.get("source", ""),
+            "roles": res.get("roles") or [],
+            "skills": (res.get("skills") or [])[:12],
+            "strengths": (res.get("strengths") or [])[:5],
+            "weaknesses": (res.get("weaknesses") or [])[:5],
+        },
+        "goal": st,
+        # 「这轮打算怎么搜」要能看见：点开始投递前，用户得知道它去 BOSS 搜什么词、
+        # 按什么顺序切城市、点了哪些筛选。不然又是一次黑箱。
+        "search": searchplan.plan(),
+        # 5 个方向各搜各的。执行层（SPEC 17）现在逐组跑，所以两组数据都送：
+        # 生效那份是「这轮真会按这个搜」，草稿那份是「你改了但还没确认」。
+        "search_groups": searchplan.plan_all(),
+        # 草稿（还没确认）那几组。页面上要能说清楚："你配了 5 个，但现在生效的是
+        # 另外几个"——不说的话，用户改完卡以为立刻按新方向投，其实还没确认。
+        "search_preview": searchplan.plan_all(st["draft"]),
+        # 市场行情：读已算好的那份，不在这里重算（取数要 2-3 分钟）。
+        "market": _market(),
+        # 智能选词：只在取过数之后才有内容，没取过就 None，页面不画假建议。
+        "keywords": keywords.load() or None,
+        # 数据飞轮：距上次修正又投成了几条、还差几条到点、点了会搜什么。
+        # 不给这个，页面上「修正搜索词」就是个黑箱——用户不知道它要搜 7 分半，
+        # 也不知道它凭什么换词。
+        "flywheel": {**autotune.plan(), "job": dict(_FLYWHEEL)},
+        "chat": {
+            "rounds": ses["rounds"][-40:],
+            "summary": ses.get("summary") or "",
+            "summarized": ses.get("summarized", 0),
+            "total": len(ses["rounds"]),
+        },
+        # 后台「盯消息」每十分钟会自己开标签页、点开会话（点开即已读）。
+        # 这个动作必须在页面上可见、可关，否则就是"没点开始却跑起来了"。
+        "watch": watch_state(),
+        "run": {k: v for k, v in now.items() if k != "log"},
+        "log": now.get("log") or [],
+        # 端口状态要能看见：否则「开始投递」失败对用户就是"点了没反应"
+        "browser": {"port": 9222, "alive": browser.alive(9222)},
+        "applied": {
+            "count": len(applied),
+            "today": sum(1 for r in applied if r.get("day") == datetime.now().strftime("%Y%m%d")),
+            "items": [{
+                "key": r.get("key"),
+                "title": r.get("title") or "",
+                "company": r.get("company") or "",
+                "salary": r.get("salary") or "",
+                "loc": r.get("loc") or "",
+                "time": r.get("time") or "",
+                "decision": r.get("decision") or "",
+                "greeted": bool(r.get("greeted")),
+                "url": r.get("url") or "",
+                "set": r.get("set") or "",
+                # SPEC 63.4：已打分则给出当前判断，前端据此置灰按钮
+                "rating": (lambda f: {"score": f["score"], "verdict": f["verdict"],
+                                      "ts": f.get("ts") or ""} if f else None)(
+                    rated.get(str(r.get("key") or ""))),
+            } for r in applied[:200]],
+        },
+        "dedupe": dedupe.explain(),
+        # 模型 API 通不通要摆在首页：否则"聊天没反应"对用户就是黑箱
+        "llm": apicfg.status(),
+        "server_time": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+# ---------------------------------------------------------------- HTTP
+class Handler(BaseHTTPRequestHandler):
+    server_version = "AiBossDesk/2.0"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except BrokenPipeError:
+            pass
+
+    def _json(self, obj, code: int = 200) -> None:
+        self._send(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"),
+                   "application/json; charset=utf-8")
+
+    def _raw(self) -> bytes:
+        n = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(n) if n else b""
+
+    def _body(self) -> dict:
+        raw = self._raw()
+        return json.loads(raw) if raw else {}
+
+    # -------------------------------------------------- GET
+    def do_GET(self) -> None:  # noqa: N802
+        try:
+            self._route_get()
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
+
+    def _route_get(self) -> None:
+        u = urlparse(self.path)
+        if u.path in ("/", "/index.html"):
+            self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            return
+        if u.path in ("/app.js", "/style.css"):
+            # 静态资源白名单：只放行这两个名字，不做目录遍历
+            f = INDEX.parent / u.path.lstrip("/")
+            if not f.exists():
+                self._send(404, b"not found", "text/plain")
+                return
+            ctype = "application/javascript; charset=utf-8" \
+                if f.suffix == ".js" else "text/css; charset=utf-8"
+            self._send(200, f.read_bytes(), ctype)
+            return
+        if u.path == "/api/ping":
+            self._json({"ok": True, "service": "aiboss-desk"})
+            return
+        if u.path == "/api/state":
+            self._json({"ok": True, "state": _state()})
+            return
+        if u.path == "/api/keywords":
+            self._json({"ok": True, "keywords": keywords.load()})
+            return
+        if u.path == "/api/flywheel":
+            self._json({"ok": True, "flywheel": autotune.plan()})
+            return
+        if u.path == "/api/market":
+            self._json({"ok": True, "market": _market()})
+            return
+        if u.path == "/api/run":
+            st = runner.status()
+            self._json({"ok": True, "run": {k: v for k, v in st.items() if k != "log"},
+                        "log": st.get("log") or []})
+            return
+        if u.path == "/api/config":
+            self._json({"ok": True, "config": apicfg.read_public()})
+            return
+        if u.path == "/api/reply/scan":
+            # 回复干跑：读会话 → 判断 → 返回草稿。**一条都不发。**
+            # 会点开会话（未读变已读），所以做成手动触发，不在轮询里调。
+            from agents.reply import scan as reply_scan
+
+            q = parse_qs(u.query)
+            if (q.get("cached") or [""])[0] == "1":
+                self._json({"ok": True, **reply_scan.cached()})
+                return
+            try:
+                limit = max(1, min(20, int((q.get("limit") or ["5"])[0])))
+            except ValueError:
+                limit = 5
+            self._json(reply_scan.run(limit))
+            return
+        if u.path == "/api/check":
+            # 手动查重：给个公司+岗位，看会不会被判重复
+            q = parse_qs(u.query)
+            company = (q.get("company") or [""])[0]
+            title = (q.get("title") or [""])[0]
+            idx = _index()
+            res = idx.check(company, title)
+            self._json({"ok": True, "company": company, "title": title,
+                        "norm": {"company": dedupe.norm_company(company),
+                                 "title": dedupe.norm_title(title)},
+                        "result": res,
+                        "same_company": idx.same_company(company)})
+            return
+        if u.path == "/api/watch":
+            # 后台「盯消息」现在有开关了：页面上能看到它在跑，也能一键停。
+            self._json({"ok": True, "watch": watch_state()})
+            return
+        self._send(404, b"not found", "text/plain")
+
+    # -------------------------------------------------- POST
+    def do_POST(self) -> None:  # noqa: N802
+        try:
+            self._route_post()
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            self._json({"ok": False, "error": f"{type(e).__name__}: {e}"}, 500)
+
+    def _flywheel_run(self) -> None:
+        """手动触发一次飞轮修正。**不阻塞请求**：真搜要 7 分半，
+        同步等的话页面会挂住，用户只会以为按钮坏了。"""
+        # 投递正在跑就拒绝：飞轮真搜会 goto_search 改页面状态，
+        # 和投递抢同一个 Chrome，两边都会点空。
+        # 判据用 `alive`（进程真活着）而不是 `state`——state 是文件里写的，
+        # 子进程崩了它还停在 "running"，照着它拦会把一个没在跑的投递当成在跑。
+        try:
+            st = runner.status()
+        except Exception as e:  # noqa: BLE001
+            self._json({"ok": False, "error": f"读投递状态失败：{e}"}, 500)
+            return
+        if st.get("alive"):
+            self._json({"ok": False,
+                        "error": "投递正在跑，飞轮等它收工后自动跑；"
+                                 "现在点会和投递抢浏览器"}, 409)
+            return
+        if _FLYWHEEL["running"]:
+            self._json({"ok": False, "error": "飞轮已经在跑了，等它跑完"}, 409)
+            return
+        if not browser.alive(9222):
+            self._json({"ok": False, "error": "浏览器没开，先点「打开浏览器」"}, 400)
+            return
+
+        _FLYWHEEL["running"] = True
+        _FLYWHEEL["started_at"] = datetime.now().isoformat(timespec="seconds")
+        _FLYWHEEL["result"] = None
+        _FLYWHEEL["error"] = ""
+
+        def work() -> None:
+            try:
+                _FLYWHEEL["result"] = asyncio.run(autotune.run(apply=True, force=True))
+            except Exception as e:  # noqa: BLE001
+                _FLYWHEEL["error"] = f"{type(e).__name__}: {e}"
+            finally:
+                _FLYWHEEL["running"] = False
+                _FLYWHEEL["done_at"] = datetime.now().isoformat(timespec="seconds")
+
+        threading.Thread(target=work, daemon=True).start()
+        self._json({"ok": True, "running": True,
+                    "started_at": _FLYWHEEL["started_at"],
+                    "note": "已在后台开始：真搜 + 选词 + 写回目标卡，约需几分钟"})
+
+    def _route_post(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/rate":
+            # SPEC 63.4：给一条真投记录打分，追加写 live.jsonl
+            w = self._body()
+            key = str(w.get("key") or "")
+            if not key:
+                self._json({"ok": False, "error": "缺少 key"}, 400)
+                return
+            rec = next((r for r in _records() if str(r.get("key") or "") == key), None)
+            if rec is None:
+                self._json({"ok": False, "error": "找不到这条投递记录"}, 404)
+                return
+            if not rec.get("greeted"):
+                # SPEC 63.5：只给真投出去的卡打分，判过没投的不算（防前端绕过）
+                self._json({"ok": False,
+                            "error": f"这张卡没有真投出去（判定 {rec.get('decision') or '?'}），不需要打分"}, 400)
+                return
+            try:
+                row = feedback.add(rec, w.get("score"), w.get("note") or "")
+            except feedback.RateError as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+                return
+            except OSError as e:
+                # 写不进去必须说出来：打完分看不到效果，比不能打更糟（SPEC 63.3）
+                self._json({"ok": False, "error": f"写入失败：{e}"}, 500)
+                return
+            self._json({"ok": True, "key": row["key"], "score": row["score"],
+                        "verdict": row["verdict"], "ts": row["ts"]})
+            return
+
+        if path == "/api/resume":
+            name = unquote(self.headers.get("X-Filename") or "resume.pdf")
+            raw = self._raw()
+            if not raw:
+                self._json({"ok": False, "error": "文件是空的"}, 400)
+                return
+            # 括号必须包住整串：Path / str 是 Path，Path + str 会直接 TypeError
+            stem = f".upload_{int(datetime.now().timestamp() * 1000)}{Path(name).suffix}"
+            tmp = ROOT / "data" / "ui" / stem
+            tmp.parent.mkdir(parents=True, exist_ok=True)
+            tmp.write_bytes(raw)
+            try:
+                data = resume_io.ingest(tmp, name)
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "error": str(e)}, 400)
+                return
+            finally:
+                tmp.unlink(missing_ok=True)
+            self._json({"ok": True, "resume": data, "state": _state()})
+            return
+
+        if path == "/api/resume/derive":
+            data = resume_io.rerun_derive()
+            self._json({"ok": True, "resume": data})
+            return
+
+        if path == "/api/chat":
+            payload = self._body()
+            from src import persona
+            out = persona.reply(payload.get("text") or "")
+            self._json({"ok": True, **out, "state": _state()})
+            return
+
+        if path == "/api/session/reset":
+            session.reset()
+            self._json({"ok": True, "chat": {"rounds": [], "summary": ""}})
+            return
+
+        if path == "/api/goal":
+            patch = self._body().get("goal") or {}
+            st = goal.save_draft(patch)
+            self._json({"ok": True, "goal": st})
+            return
+
+        if path == "/api/goal/confirm":
+            try:
+                st = goal.confirm()
+            except ValueError as e:
+                # 0 张卡时 confirm 会拒绝。原样把话传回去，别让按钮"点了没反应"。
+                self._json({"ok": False, "error": str(e), "goal": goal.load()}, 400)
+                return
+            self._json({"ok": True, "goal": st})
+            return
+
+        if path == "/api/goal/restore":
+            # 从「已删」里放出一个方向。AI 精配把 draft + confirmed 两份 dismissed
+            # 合并当黑名单，所以清一份不够——由 goal 那边统一清两份。
+            try:
+                st = goal.restore_dismissed(str(self._body().get("name") or ""))
+            except ValueError as e:
+                self._json({"ok": False, "error": str(e), "goal": goal.load()}, 400)
+                return
+            self._json({"ok": True, "goal": st})
+            return
+
+        if path == "/api/goal/suggest":
+            # AI 精配 3 个方向。只写草稿，不确认、不投。
+            from src import positions
+            w = self._body()
+            r = positions.suggest(n=int(w.get("n") or 3))
+            if r.get("positions"):
+                r["goal"] = positions.apply(r["positions"])
+            self._json({"ok": bool(r.get("ok")), **r})
+            return
+
+        if path == "/api/memory":
+            payload = self._body()
+            st = goal.save_memory(payload)
+            self._json({"ok": True, "goal": st})
+            return
+
+        if path == "/api/config":
+            payload = self._body()
+            try:
+                cfg = apicfg.save(payload)
+            except ValueError as e:
+                self._json({"ok": False, "error": str(e)}, 400)
+                return
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "error": f"保存失败：{e}"}, 400)
+                return
+            test = apicfg.probe(deep=True) if payload.get("test") else None
+            self._json({"ok": True, "config": cfg, "test": test})
+            return
+
+        if path == "/api/config/test":
+            self._json({"ok": True, "test": apicfg.probe(deep=True),
+                        "config": apicfg.read_public()})
+            return
+
+        if path == "/api/market/refresh":
+            # 三道互斥：投递在跑不能抢浏览器、已经在取数不能重复起、端口不通没法搜。
+            if runner.status().get("alive"):
+                self._json({"ok": False, "error": "投递正在跑，先停掉再取行情"}, 400)
+                return
+            if _market_status().get("state") == "running":
+                self._json({"ok": False, "error": "正在取数，别重复点"}, 400)
+                return
+            if not browser.alive(9222):
+                self._json({"ok": False, "error": "BOSS 浏览器没连上，先点「检测中…」那个按钮"},
+                           400)
+                return
+            _market_begin()   # 先把状态落盘，再起线程（顺序不能反）
+            threading.Thread(target=_market_refresh, name="market-probe",
+                             daemon=True).start()
+            self._json({"ok": True, "market": _market()})
+            return
+
+        if path == "/api/watch":
+            payload = self._body()
+            d = set_watch(on=payload.get("on"), every=payload.get("every"))
+            self._json({"ok": True, "watch": d})
+            return
+
+        if path == "/api/browser/launch":
+            info = browser.ensure()
+            # 端口活着但 BOSS 页补不上（窗口被关光 + PUT 被拒）也要报错：
+            # 只看 alive 会把「浏览器在、页打不开」说成成功（SPEC 13.5.1）。
+            err = info["error"] or info.get("tab_error", "")
+            self._json({"ok": bool(info["alive"]) and not err,
+                        "browser": info,
+                        "error": err})
+            return
+
+        if path == "/api/flywheel/run":
+            self._flywheel_run()
+            return
+
+        if path == "/api/run":
+            payload = self._body()
+            action = payload.get("action") or ""
+            try:
+                if action == "start":
+                    # 端口没开就直接拉起浏览器，而不是让子进程跑两秒再报错。
+                    # 用户点的是「开始投递」，不是「开始投递，前提是你自己去开浏览器」。
+                    # 2026-12-09 用户拍板「只开职位页和求职台」（SPEC 44.8）：
+                    # 这里**不再补「消息」页**。旧写法 chat=watch_state()["on"] 会在
+                    # 每次点开始时 PUT /json/new 开一个消息页标签——新标签被浏览器激活，
+                    # 焦点离开列表页，用户看到的就是"点开始投递自动弹出消息窗口"。
+                    info = browser.ensure(port=int(payload.get("port") or 9222))
+                    if not info["alive"]:
+                        self._json({"ok": False, "error": info["error"],
+                                    "browser": info}, 400)
+                        return
+                    # 端口在、BOSS 页补不上：直接说清楚，别让子进程跑两秒才报
+                    # 「调试端口上没有打开的页面」（SPEC 13.5.1）。
+                    if info.get("tab_error"):
+                        self._json({"ok": False,
+                                    "error": "浏览器在，但 BOSS 页面打不开："
+                                             + info["tab_error"],
+                                    "browser": info}, 400)
+                        return
+                    st = runner.start(limit=int(payload.get("limit") or 150),
+                                      port=int(payload.get("port") or 9222))
+                elif action == "pause":
+                    st = runner.pause()
+                elif action == "resume":
+                    st = runner.resume()
+                elif action == "stop":
+                    st = runner.stop()
+                else:
+                    self._json({"ok": False, "error": f"未知动作 {action}"}, 400)
+                    return
+            except Exception as e:  # noqa: BLE001
+                self._json({"ok": False, "error": str(e)}, 400)
+                return
+            self._json({"ok": True, "run": {k: v for k, v in st.items() if k != "log"},
+                        "log": st.get("log") or []})
+            return
+
+        self._send(404, b"not found", "text/plain")
+
+
+WATCH_FILE = ROOT / "data" / "ui" / "watch.json"
+# 服务刚起时不立刻碰浏览器：给 Chrome / 页面一点时间，也给"用户可能正在手动
+# 操作"留个缓冲。测试里会把它改成极小值。
+WATCH_BOOT_DELAY = 5
+
+
+def _browser_up(port: int = 9222) -> bool:
+    """调试端口在不在。
+
+    启动器改成「按需拉浏览器」之后（2026-12-08），**没有浏览器是正常状态**：
+    用户可能只是想先看看页面。这种情况盯不了消息，但不是"盯失败了"，
+    所以单独分一层判断，别把"还没开"记成故障、也别每十分钟喊一次。
+    """
+    return browser.alive(port)
+
+
+def watch_state() -> dict:
+    """后台「盯消息」的开关状态。**默认开**，但必须让人看得见、关得掉。
+
+    为什么要有这个文件（2026-12-08 实撞）：这个线程随服务启动，十分钟一拍，
+    到点会**自己开标签页、点开会话**（点开就是已读）。用户打开页面什么都没点，
+    浏览器自己跳去「消息」页，未读从 10 变成 4——看起来就是"没点开始却跑起来了"。
+    线程本身是 12-05 定的口径（盯消息本来就该自动），错的是它此前**在界面上
+    完全不可见、也没有开关**：一个会接管浏览器的后台动作，用户必须能一眼看到
+    并一键停掉。
+    """
+    try:
+        d = json.loads(WATCH_FILE.read_text(encoding="utf-8")) or {}
+    except (OSError, json.JSONDecodeError):
+        d = {}
+    return {"on": bool(d.get("on", True)), "every": int(d.get("every") or 600)}
+
+
+def set_watch(on: bool | None = None, every: int | None = None) -> dict:
+    d = watch_state()
+    if on is not None:
+        d["on"] = bool(on)
+    if every is not None:
+        d["every"] = max(30, int(every))
+    WATCH_FILE.parent.mkdir(parents=True, exist_ok=True)
+    WATCH_FILE.write_text(json.dumps(
+        {**d, "at": datetime.now().isoformat(timespec="seconds")}, ensure_ascii=False),
+        encoding="utf-8")
+    return d
+
+
+def _auto_watch(stop, every: int = 600) -> None:
+    """自动盯「消息」：平时只读一个角标，角标一变才去看会话、出草稿。
+
+    用户口径（2026-12-05）：
+
+    > 盯消息这个本来就得是自动的。我们需要这一次和大模型的反馈，对比最近的
+    > 上一次，通过「消息」那个位置的变化，来判断有没有未读消息。
+
+    所以它随服务常驻，十分钟一拍；开关在 `data/ui/watch.json`（默认开，页面可切）。
+    每一拍只做一件事：读「消息」那一项的角标，和上一次存下来的比（`unread.check_sync`
+    内部会落盘）。比出来是 `rise` / `probe` 才继续往下走（读列表、开该开的、
+    出草稿）；`quiet` 的那一拍连会话列表都不碰。
+
+    四条保护：
+    · 用户关掉时不读角标、不动浏览器（"半关"等于没关）；
+    · 投递在跑就让路（一个浏览器，不能两头抢）；
+    · 浏览器还没起（启动器不再预拉）就不算失败——没有可盯的对象；
+    · 全程只读、不发（`watch` 里没有 send）。
+    """
+    import time
+
+    from agents.reply import unread, watch
+
+    stop.wait(WATCH_BOOT_DELAY)         # 等浏览器/服务就绪，别一启动就报错
+    last = ""
+    first = True                       # 第一拍只立基线，不点会话
+    while not stop.is_set():
+        cfg = watch_state()
+        on = cfg["on"]
+        try:
+            if not on:
+                # 关掉时连角标都不读：不动浏览器才算真关。
+                # 重新打开后先补一次基线，别拿着关之前那个旧角标去判"涨了"。
+                first = True
+                last = ""
+            elif watch._busy_reason() or _market_status().get("state") == "running":
+                pass                   # 投递/取数在抢同一个浏览器：让路，不记失败也不清告警
+            elif not _browser_up():
+                pass                   # 浏览器还没起（按需起）：无从盯起，不算失败
+            else:
+                b = unread.check_sync()
+                d = b.get("delta") or {}
+                if b.get("kind") == "no-chat-tab":
+                    # 消息页没开。2026-12-09 起程序不替用户开这一页（SPEC 44.8），
+                    # 所以"没开"是用户的选择，**不是故障**：不记 note_fail、不喊
+                    # "连续 N 拍没盯上"（那会每十分钟告警一次，噪声全在用户那边）。
+                    # 同一状态只打印一次；等消息页真出现时重新立基线，别拿旧角标判涨。
+                    if last != "no-chat":
+                        print("[盯消息] 消息页没开，跳过（要用请点 BOSS 右上角「消息」）")
+                    last = "no-chat"
+                    first = True
+                    stop.wait(15 if not on else cfg["every"])
+                    continue
+                if first:
+                    # 刚打开页面就替他点开会话，是"没点开始却跑起来了"的来源。
+                    # 先只读一个角标把基线立住，会话留到下一拍真出现变化时再动。
+                    first = False
+                    last = ""
+                    if b.get("ok"):
+                        watch.note_ok(d.get("state") or "baseline")
+                        print(f"[盯消息] 已建立基线（角标 "
+                              f"{(b.get('badge') or {}).get('count')}），这一拍不动会话")
+                    else:
+                        print(f"[盯消息] 基线没立住：{b.get('reason') or d.get('msg') or '读不到角标'}")
+                    stop.wait(15 if not on else cfg["every"])
+                    continue
+                if not b.get("ok") or d.get("state") == "unreadable":
+                    a = watch.note_fail(b.get("reason") or d.get("msg") or "读不到角标",
+                                        b.get("kind") or "")
+                    # 只在"刚坏"和"坏到该喊"这两个时刻出声，别每拍刷屏
+                    if a["fails"] in (1, watch.FAIL_WARN):
+                        print(f"[盯消息] ⚠ 连续 {a['fails']} 拍没盯上：{a['reason']}")
+                else:
+                    watch.note_ok(d.get("state") or "")
+                    if d.get("new") or d.get("probe"):
+                        if watch.take_lock():
+                            try:
+                                # 把刚探到的读数带进去：同一件事别读两遍
+                                r = asyncio.run(watch.cycle(make_page=True, badge=b))
+                            finally:
+                                watch.drop_lock()
+                            print(f"[盯消息] {time.strftime('%H:%M')} {watch._summary(r)}")
+                    elif last != "quiet":
+                        print(f"[盯消息] {time.strftime('%H:%M')} 安静：{d.get('msg')}")
+                    last = "quiet" if d.get("state") == "quiet" else "changed"
+        except Exception as e:  # noqa: BLE001 —— 这一拍失败不该让常驻退出
+            a = watch.note_fail(f"{type(e).__name__}: {e}", "exception")
+            if a["fails"] in (1, watch.FAIL_WARN):
+                print(f"[盯消息] ⚠ 连续 {a['fails']} 拍没盯上：{a['reason']}")
+        # 关掉时用短间隔轮询开关：不然点"关"之后最多还要等十分钟才生效。
+        stop.wait(15 if not on else cfg["every"])
+
+
+def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser(description="求职台")
+    ap.add_argument("--port", type=int, default=8081)
+    ap.add_argument("--open", action="store_true")
+    ap.add_argument("--watch-every", type=int, default=600,
+                    help="自动盯消息的间隔秒数；0 关掉（调试用）")
+    args = ap.parse_args()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    url = f"http://127.0.0.1:{args.port}"
+    print(f"求职台已启动: {url}")
+    if args.open:
+        import webbrowser
+        webbrowser.open(url)
+
+    stop = threading.Event()
+    if args.watch_every > 0:
+        threading.Thread(target=_auto_watch, args=(stop, args.watch_every),
+                         name="auto-watch", daemon=True).start()
+        w = watch_state()
+        print(f"自动盯「消息」：每 {w['every']} 秒一拍，只读、不发"
+              f"；当前{'开' if w['on'] else '关'}，页面上可一键切换"
+              f"（关掉时不读角标、不动浏览器）")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("\n已停止")
+    finally:
+        stop.set()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
