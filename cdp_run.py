@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import random
@@ -847,6 +848,18 @@ def _card_key(card: dict) -> str:
                                                     card.get("company") or ""))
 
 
+def _gate_sig(band: dict, rf: dict, ai_cfg: dict, pos_name: str) -> str:
+    """四道闸判据的指纹（SPEC 78.1）：签名一变，跳过缓存整体作废。
+
+    必须覆盖三闸的全部输入：`band` 决定薪资、`role_filter` + `position` 决定
+    职能、`ai_cfg` + `position` 决定 AI 相关性。性质闸只看标题，与设置无关，
+    跟着签名一起重算也无所谓（子串匹配，最便宜的一道）。
+    """
+    raw = json.dumps([pos_name, band, rf, ai_cfg], sort_keys=True,
+                     ensure_ascii=False, default=str)
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
+
+
 def _query_of(url: str) -> str:
     """取 URL 里 `query` 参数的值（已 decode）。取不到返回空串。
 
@@ -1000,6 +1013,11 @@ class CdpRunner:
         # 但拦下来时要说清是「跨组重复」而不是「以前投过」——两者性质不同，
         # 一个是方向之间撞车（可以合并方向），一个是历史（正常跳过）。
         self.seen_group: dict[str, str] = {}  # key → 第一次见到它的方向名
+        # 跳过缓存（SPEC 78）：同一张卡在同一份设置下只判一次，之后静默。
+        # 只活在本进程里，**不写 seen**——被预筛跳过的卡不算「投过」，
+        # 否则用户调高薪资后那些卡会被永久当成历史，再也捞不回来。
+        self._skip_cache: dict[str, tuple[str, str]] = {}   # 卡片键 → (签名, 类别)
+        self._skip_sig: str = ""                            # 当前生效的判据指纹
         self.group_stats: dict[str, dict] = {}
 
     # ---------------------------------------------------------- 去重
@@ -2064,7 +2082,11 @@ class CdpRunner:
         return self.group_stats.setdefault(
             name or "当前列表",
             {"target": 0, "success": 0, "round_success": 0, "cards": 0, "judged": 0,
-             "opened": 0, "apply": 0, "dup": 0, "already": 0, "proxy": 0})
+             "opened": 0, "apply": 0, "dup": 0, "already": 0, "proxy": 0,
+             # scan = 遍历次数（含重复），四个预筛计数器 = 不同岗位数（SPEC 78.3）。
+             # 拆开是因为 test_card_budget 曾把 salary_prescreen 当「遍历次数」的
+             # 代理用；静默重复后这两个数会分叉，必须各归各的。
+             "scan": 0, "skip_repeat": 0})
 
     def _total_success(self) -> int:
         """整轮累计投成功数（空跑时是判投数代理）。"""
@@ -2080,6 +2102,8 @@ class CdpRunner:
             + (f" 已沟通 {v['already']}" if v["already"] else "")
             + (f" 跨向重复 {v['dup']}" if v["dup"] else "")
             + (f"（空跑代理 {v['proxy']}）" if v["proxy"] else "")
+            + (f" 遍历 {v.get('scan', 0)} 静默 {v.get('skip_repeat', 0)}"
+               if v.get("skip_repeat") else "")
             for k, v in rows))
 
     async def _recover_left_list(self) -> bool:
@@ -2177,6 +2201,16 @@ class CdpRunner:
             _prof = config_loader.profile()
             rf_now = _prof.get("role_filter") or {}
             ai_cfg = _prof.get("ai_relevance") or {}
+            # 跳过缓存签名（SPEC 78.1）：四道闸的判据全在这四个东西里。
+            # 每屏重算一次，与 band / rf_now 的读盘同频——用户在页面上改了设置，
+            # 下一屏签名就变，缓存整体作废，被判死的卡重新过闸。
+            _sig = _gate_sig(band, rf_now, ai_cfg, pos_name)
+            if _sig != self._skip_sig:
+                if self._skip_cache:
+                    logger.info("设置已变更，清空跳过缓存（%d 条）：%s",
+                                len(self._skip_cache), pos_name or "当前列表")
+                self._skip_cache.clear()
+                self._skip_sig = _sig
             cards = await self.list_cards()
             if not cards:
                 # 页面可能被投递跳页带走（SPEC §64，2026-12-10 实撞）：投成之后
@@ -2208,11 +2242,20 @@ class CdpRunner:
                     counted.add(_ck)
                     gst["cards"] += 1
                     city_used += 1
+                # 遍历次数：每见到一次就 +1，**含重复**。与 `cards`（不同岗位）
+                # 分开记——判据 131 靠这两个数说明「重复卡没被重复扣预算」。
+                gst["scan"] = gst.get("scan", 0) + 1
                 if card.get("applied"):
                     # BOSS 自己标了「已沟通 / 沟通中 / 已投递」= 按钮会变「继续沟通」。
                     # 这是去重最硬的信号，比本地账本还准——不猜、不点、不计成功。
                     gst["already"] += 1
                     logger.info("BOSS 已沟通（继续沟通），跳过：%s", card["title"][:20])
+                    continue
+                # 同一张卡在同一份设置下已经判死过 → 静默跳过（SPEC 78）。
+                # 放在 applied **之后**：BOSS 标记由页面决定，不归本地缓存管（78.2）。
+                _cached = self._skip_cache.get(_ck)
+                if _cached and _cached[0] == self._skip_sig:
+                    gst["skip_repeat"] = gst.get("skip_repeat", 0) + 1
                     continue
                 # 卡片级岗位性质预筛（2026-12-11，SPEC §69.2）。
                 #
@@ -2225,6 +2268,7 @@ class CdpRunner:
                 _nat = tagmatch.nature_gate(card.get("title", ""))
                 if _nat:
                     gst["nature_prescreen"] = gst.get("nature_prescreen", 0) + 1
+                    self._skip_cache[_ck] = (self._skip_sig, "性质")
                     logger.info("岗位性质预筛（卡片级，未点开）：%s · %s",
                                 card["title"][:20], _nat["reason"][:44])
                     continue
@@ -2247,6 +2291,7 @@ class CdpRunner:
                 _sal = tagmatch.salary_skip(_card_jd, band)
                 if _sal:
                     gst["salary_prescreen"] = gst.get("salary_prescreen", 0) + 1
+                    self._skip_cache[_ck] = (self._skip_sig, "薪资")
                     logger.info("薪资预筛（卡片级，未点开）：%s · %s",
                                 card["title"][:20], _sal["reason"][:44])
                     continue
@@ -2264,6 +2309,7 @@ class CdpRunner:
                 _gate = tagmatch.role_gate(card.get("title", ""), rf_now, pos_name)
                 if _gate:
                     gst["role_prescreen"] = gst.get("role_prescreen", 0) + 1
+                    self._skip_cache[_ck] = (self._skip_sig, "职能")
                     logger.info("职能预筛（卡片级，未点开）：%s · %s",
                                 card["title"][:20], _gate["reason"][:44])
                     continue
@@ -2281,6 +2327,7 @@ class CdpRunner:
                     card.get("title", ""), "", ai_cfg, pos_name)
                 if _ai:
                     gst["ai_prescreen"] = gst.get("ai_prescreen", 0) + 1
+                    self._skip_cache[_ck] = (self._skip_sig, "AI相关")
                     logger.info("AI 相关性预筛（卡片级，未点开）：%s · %s",
                                 card["title"][:20], _ai["reason"][:44])
                     continue
@@ -2288,6 +2335,10 @@ class CdpRunner:
                     # 分清两种「跳过」：跨方向撞车 vs 以前投过。
                     # 前者说明两张卡的方向可能重叠（该合并卡），后者是正常的历史去重。
                     prev = self.seen_group.get(key) or self.seen_group.get(lkey) or ""
+                    # seen 只增不减，判死不会复活 → 可以放心缓存（SPEC 78.2）。
+                    self._skip_cache[_ck] = (
+                        self._skip_sig,
+                        "跨方向" if (prev and pos_name and prev != pos_name) else "存量")
                     if prev and pos_name and prev != pos_name:
                         gst["dup"] += 1
                         logger.info("跨方向重复（「%s」组已见过），跳过：%s",

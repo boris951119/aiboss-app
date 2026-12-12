@@ -130,7 +130,9 @@ def main() -> int:
     s3 = [card(i) for i in range(30, 50)]       # 与 s2 重叠 5，新 15
     s4 = [card(i) for i in range(45, 65)]       # 与 s3 重叠 5，新 15
     st, fake = go([s1, s2, s3, s4])
-    traversed = st.get("salary_prescreen", 0)
+    # 遍历次数读 `scan`，不再借 `salary_prescreen`（SPEC 78.3）：静默重复之后
+    # 预筛计数器只数「不同岗位」，拿它当遍历次数会把这条断言变成假红。
+    traversed = st.get("scan", 0)
     chk("cards 停在预算上限 60（target 10 → max(60, 60)）", st["cards"] == 60,
         str(st["cards"]))
     chk("遍历次数多于预算（重复卡没被重复计）", traversed > st["cards"],
@@ -140,11 +142,16 @@ def main() -> int:
     chk("滚了 4 次（每轮结束滚一次）", fake.wheels == 4, str(fake.wheels))
     chk("一张都没进判定（全是低薪卡）", st.get("judged", 0) == 0,
         str(st.get("judged")))
+    chk("重复的卡被静默（skip_repeat > 0）", st.get("skip_repeat", 0) > 0,
+        str(st.get("skip_repeat")))
+    chk("预筛计数只数不同岗位（≤ 预算 60）",
+        st.get("salary_prescreen", 0) <= st["cards"],
+        f"salary_prescreen={st.get('salary_prescreen', 0)} cards={st['cards']}")
 
     print("\n== 回放 11:57 那轮：27 个岗位被反复遍历 ==")
     same = [card(i) for i in range(27)]
     st2, fake2 = go([same], target=10)
-    tr2 = st2.get("salary_prescreen", 0)
+    tr2 = st2.get("scan", 0)
     chk("cards 应等于 27（不是遍历次数）", st2["cards"] == 27, str(st2["cards"]))
     chk("遍历次数远多于 27", tr2 > 27, str(tr2))
     chk("滚动上限 24 生效（原 12 会早早停）", fake2.wheels == 24, str(fake2.wheels))

@@ -59,7 +59,9 @@ jobs:
                    tests/test_ui_layout.py \
                    tests/test_strict_pass.py \
                    tests/test_resume_anchor.py \
-                   tests/test_industry_gate.py; do
+                   tests/test_industry_gate.py \
+                   tests/test_log_isolation.py \
+                   tests/test_preskip_cache.py; do
             echo "=== $f ==="
             python "$f"
           done
