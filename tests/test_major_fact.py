@@ -21,6 +21,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+# 公开 clone 没有 config/profile.yaml 与 knowledge/（SPEC 76.2 黑名单），
+# 明确跳过而不是崩（SPEC 80.1）。
+_missing = [p for p in ("config/profile.yaml", "knowledge")
+            if not (ROOT / p).exists()]
+if _missing:
+    print(f"SKIP: 缺 {'、'.join(_missing)} —— 公开 clone 的正常状态；"
+          "要在本机真跑，先 cp config/profile.example.yaml config/profile.yaml")
+    raise SystemExit(0)
+
 from src import llm_client, tagmatch  # noqa: E402
 from src.tags import _major_group, _major_ok, is_major_fact  # noqa: E402
 

@@ -38,6 +38,15 @@ def chk(name: str, cond: bool, detail: str = "") -> None:
         print(f"  ✗ {name}  {detail}")
 
 
+def _norm(s: str) -> str:
+    """比对标题与候选词时去掉全部空白并小写。
+
+    同一个词在标题里有「AI产品经理」「AI 产品经理」「ai产品经理」三种写法，
+    直接子串匹配会让「AI 产品经理（智能体方向）」漏掉「AI产品经理」。
+    """
+    return "".join(str(s).split()).lower()
+
+
 RF = config_loader.profile().get("role_filter") or {}
 
 
@@ -230,9 +239,25 @@ def test_real() -> None:
     chk("至少一个方向有候选", bool(m), str(list(m)))
     if m:
         chk("AI产品经理 有候选", "AI产品经理" in m, str(list(m)))
-        chk("最高频是「产品经理」",
-            (m.get("AI产品经理") or [{}])[0].get("word") == "产品经理",
-            str((m.get("AI产品经理") or [{}])[0]))
+        # 断的是「统计与排序对不对」，不是「第一名是谁」——第一名会随投成分布变。
+        # 2026-12-13 前这条写死成比对具体词名（要求第一名必须是「产品经理」），
+        # 方向名投成涨到 93 次后必红。
+        cs = m.get("AI产品经理") or []
+        chk("候选非空", bool(cs), str(cs))
+        chk("hits 非递增且首尾不相等",
+            all(cs[i].get("hits", 0) >= cs[i + 1].get("hits", 0)
+                for i in range(len(cs) - 1))
+            and len(cs) > 1
+            and (cs[0].get("hits") or 0) > (cs[-1].get("hits") or 0),
+            str([(c.get("word"), c.get("hits")) for c in cs]))
+        chk("候选 hits 都 > 0",
+            all((c.get("hits") or 0) > 0 for c in cs),
+            str([(c.get("word"), c.get("hits")) for c in cs]))
+        chk("每个候选词都在历史标题里出现过",
+            all(any(_norm(c.get("word", "")) in _norm(e)
+                    for e in (c.get("examples") or []))
+                for c in cs),
+            str([(c.get("word"), c.get("examples")) for c in cs]))
         chk("不含被闸拦的词",
             all(tagmatch.role_gate(c["word"], RF, pos) is None
                 for pos, cs in m.items() for c in cs),

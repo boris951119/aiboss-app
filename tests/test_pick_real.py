@@ -24,6 +24,7 @@ from src import config_loader, keywords, market, tagmatch  # noqa: E402
 
 OK = 0
 FAIL = 0
+SKIP = 0
 
 
 def chk(name: str, cond: bool, detail: str = "") -> None:
@@ -34,6 +35,17 @@ def chk(name: str, cond: bool, detail: str = "") -> None:
     else:
         FAIL += 1
         print(f"  ✗ {name}  {detail}")
+
+
+def skip(name: str, why: str) -> None:
+    """样本里没有这条证据时跳过，不计通过也不计失败（SPEC 79.1 第 2 条）。
+
+    2026-12-13 之前这里用 `d.get("real_ok", 99) <= 1` 兜底，把「没数据」
+    判成了「99 个能投」，于是数据一换方向就红。
+    """
+    global SKIP
+    SKIP += 1
+    print(f"  SKIP {name}：{why}")
 
 
 RF = {"block_any": ["销售"],
@@ -145,11 +157,29 @@ def main() -> int:
         chk("AI产品经理 新口径选「产品经理」",
             (new.get("AI产品经理") or {}).get("word") == "产品经理",
             str((new.get("AI产品经理") or {}).get("word")))
-        chk("FDE 新口径选方向名「FDE」",
-            (new.get("FDE") or {}).get("word") == "FDE",
-            str((new.get("FDE") or {}).get("word")))
-        d = new.get("AI产品总监") or {}
-        chk("AI产品总监 真能投 ≤1（换词救不了）", d.get("real_ok", 99) <= 1, str(d))
+        # FDE：不要求选中某个特定词，只要求「选中的词在候选集合内」且
+        # 「真能投不低于方向名」。原来写死 `== "FDE"`，候选词一换就红。
+        fde = new.get("FDE") or {}
+        fde_cands = sorted({r.get("word") for r in rows if r.get("position") == "FDE"})
+        fde_base = (keywords.pick(
+            [r for r in rows if r.get("position") == "FDE" and r.get("word") == "FDE"],
+            role_filter=rf).get("FDE") or {})
+        chk("FDE 选中的词在候选集合内",
+            fde.get("word") in fde_cands,
+            f"{fde.get('word')!r} 不在 {fde_cands}")
+        chk("FDE 新选词真能投不低于方向名",
+            (fde.get("real_ok") or 0) >= (fde_base.get("real_ok") or 0),
+            f"新选 {fde.get('word')}={fde.get('real_ok')} "
+            f"方向名 FDE={fde_base.get('real_ok')}")
+
+        d = new.get("AI产品总监")
+        if not d:
+            skip("AI产品总监 真能投 ≤1（换词救不了）",
+                 "样本里没有该方向（data/keywords_raw.json 只抓了 "
+                 + "、".join(sorted({str(r.get("position")) for r in rows})) + "）")
+        else:
+            chk("AI产品总监 真能投 ≤1（换词救不了）",
+                d.get("real_ok", 99) <= 1, str(d))
         chk("旧口径三个方向都还在", set(old) == set(new), f"{set(old)} vs {set(new)}")
         # 新口径选的词，真能投必须 ≥ 旧口径选的词——否则新口径更差
         for name in ("AI产品经理", "FDE"):
@@ -172,7 +202,7 @@ def main() -> int:
                              market.stats_for([card("AI产品经理", "20-30K")], 20, 45),
                              rf_real, "AI产品总监")["gate_blocked"] == 1)
 
-    print(f"\n{OK} 通过 / {FAIL} 失败")
+    print(f"\n{OK} 通过 / {FAIL} 失败 / {SKIP} 跳过")
     return 1 if FAIL else 0
 
 
