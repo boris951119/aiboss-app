@@ -116,7 +116,7 @@ def judge(jd: dict, resume: dict | None = None,
     jt["body"] = jd.get("body", "")
     # 分城市薪资底线要用城市。这里同时收 city 和 loc：引擎传的是详情页城市，
     # 回归/复盘传的是卡片上的「城市·区」。缺了这个字段，底线就退化成 band.min，
-    # 天津 15K 的口径会静默失效。
+    # 城市2 15K 的口径会静默失效。
     jt["city"] = jd.get("city") or jd.get("loc", "")
 
     m = tagmatch.match(resume, jt, _index_of(resume), band=band, position=position)

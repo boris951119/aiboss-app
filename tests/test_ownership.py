@@ -84,10 +84,10 @@ def main() -> int:
     tagmatch.config_loader.profile = lambda: {}  # type: ignore[assignment]
 
     def check(own: str, quote: str = "RAG 技术") -> dict:
-        resume = {"headline": "", "years": 8, "degree": "本科", "cities": ["北京"],
+        resume = {"headline": "", "years": 8, "degree": "本科", "cities": ["城市1"],
                   "tags": [{"name": "RAG 技术", "kind": "tech",
                             "evidence": "主导过", "ownership": own}]}
-        jd = {"title": "AI产品经理", "salary": "30-50K", "city": "北京", "body": "",
+        jd = {"title": "AI产品经理", "salary": "30-50K", "city": "城市1", "body": "",
               "reqs": [{"tag": "RAG 技术", "kind": "must", "quote": quote,
                         "gate": True, "logic": "single"}]}
         return tagmatch.match(resume, jd,
@@ -125,10 +125,10 @@ def main() -> int:
         bridge_mod.bridge = boom  # type: ignore[assignment]
         try:
             r = tagmatch.match(
-                {"headline": "", "years": 8, "degree": "本科", "cities": ["北京"],
+                {"headline": "", "years": 8, "degree": "本科", "cities": ["城市1"],
                  "tags": [{"name": "RAG 技术", "kind": "tech",
                            "evidence": "RAG", "ownership": "listed"}]},
-                {"title": "AI产品经理", "salary": "30-50K", "city": "北京", "body": "",
+                {"title": "AI产品经理", "salary": "30-50K", "city": "城市1", "body": "",
                  "reqs": [{"tag": "RAG 技术", "kind": "must", "quote": "RAG 技术",
                            "gate": True, "logic": "single"}]},
                 index={"names": ["RAG 技术"], "vecs": [[1.0, 0.0]]},

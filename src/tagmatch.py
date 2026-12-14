@@ -128,7 +128,7 @@ def salary_month(salary: str) -> tuple[float | None, float | None, str]:
     为什么判定层不能沿用 None 就放行（2026-12-09 实撞）：`salary_skip` 三道判断
     全带 `is not None` 守卫，解析不出等于**直接放行**——于是「FDE 实习生
     180-220元/天」带着 `reason: 必备条件全部具备` 真投了出去。197 条真投成记录里
-    这种日薪岗有 8 条，折月只值 3.3-6.6K，连天津 15K 地板都够不到。
+    这种日薪岗有 8 条，折月只值 3.3-6.6K，连城市2 15K 地板都够不到。
 
     为什么统计层不跟着改：`market.py` 的口径是「元/天、年薪、面议参与不了月薪 K
     的比较，宁可标 unknown」，日薪岗会把城市中位数拉垮。两边口径不同是设计。
@@ -228,7 +228,7 @@ def salary_skip(jd: dict, band: dict) -> dict | None:
     但本函数不再读它。
 
     band 从哪来：投递时是目标卡换算的（goal.salary_override），回归时是
-    profile.yaml。所以用户在对话里说"北京 20、天津 15"，下一次判定就分开算了，
+    profile.yaml。所以用户在对话里说"城市1 20、城市2 15"，下一次判定就分开算了，
     不需要改配置文件。
     """
     if not band.get("enabled"):
@@ -401,7 +401,7 @@ def role_gate(title: str, cfg: dict, position: str = "") -> dict | None:
                       f"（这组在投「{position or '产品'}」），不是这个方向的岗"}
 
 
-# 岗位性质词：兼职 / 实习 / 讲师。**只有这三个**——2026-12-11 北京 FDE 全量
+# 岗位性质词：兼职 / 实习 / 讲师。**只有这三个**——2026-12-11 城市1 FDE 全量
 # 195 张实测，「远程」「日结」「小时工」各 0 条，不因为想象加规则（SPEC §69.4）。
 NATURE_BLOCK_WORDS = ("兼职", "实习", "讲师", "应届", "校招", "校园招聘")
 
@@ -809,7 +809,7 @@ def match(resume: dict, jd: dict, index: dict | None = None,
     ev_by_name = {x["name"]: x["text"] for x in ev_rows}
 
     # 外包/驻场：标题已经写明用工形式，属于用户设置里的硬开关，先于匹配直接否决。
-    # 以前这条信息是混在"核心领域"里被拦下的（core=「字节外包」），看着能拦，
+    # 以前这条信息是混在"核心领域"里被拦下的（core=「某大厂外包」），看着能拦，
     # 但只要有人改 core 规则，外包岗就会被当成正常岗投出去——两件事必须分开。
     if jd.get("outsourcing") and not config_loader.filters().get("accept_outsourcing", False):
         return {"decision": "skip", "reason": "外包/驻场岗位（标题已标注），按设置不投",

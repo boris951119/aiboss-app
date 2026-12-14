@@ -135,7 +135,7 @@ async function dropMemory(kind, i) {
 }
 
 // ---------------------------------------------------------------- 渲染：中
-// 一张卡的城市与薪资范围（SPEC §75）：{"天津": {min:13, max:45}, "北京": {}}
+// 一张卡的城市与薪资范围（SPEC §75）：{"城市2": {min:13, max:45}, "城市1": {}}
 // 城市就是 range 的键，"未设"要显式写出来——留空等于不筛薪资，藏起来最危险。
 function bandText(p) {
   const b = (p && p.city_bands) || {};
@@ -228,7 +228,7 @@ function goalRows(g, said) {
 }
 
 // 本轮搜索计划：它到底去 BOSS 搜什么词、按什么顺序切城市、点了哪些筛选。
-// 放在目标卡里是因为这两件事必须对得上——目标说「北京天津、AI产品经理」，
+// 放在目标卡里是因为这两件事必须对得上——目标说「城市1城市2、AI产品经理」，
 // 搜索就得真按这个去搜；不然目标卡只是张纸。其余不设的项也能悬停看原因，
 // 免得用户以为漏配了。
 // 智能选词：词由真实搜索结果算出来，不是岗位名直搜。有建议就显示依据，
@@ -442,7 +442,7 @@ function renderGoal(state) {
 
   const show = dirty ? draft : (confirmed || draft);
   // 收起时把关键信息压成一行，不然只剩一个标题看不出投的是什么。
-  // 薪资写成「天津 13-45K」而不是一个「20K 起」：后者会让人以为全城一个数。
+  // 薪资写成「城市2 13-45K」而不是一个「20K 起」：后者会让人以为全城一个数。
   const names = (show.positions || []).map((p) => p.name).filter(Boolean);
   const sum = names.length
     ? (show.positions || []).slice(0, 2).map((p) => `${p.name} ${bandText(p)}`).join(" · ") +

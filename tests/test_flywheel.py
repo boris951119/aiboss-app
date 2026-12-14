@@ -1,4 +1,4 @@
-"""判据 59：数据飞轮 + 天津薪资预筛 + 职能黑名单补词。
+"""判据 59：数据飞轮 + 城市2薪资预筛 + 职能黑名单补词。
 
     python tests/test_flywheel.py
 
@@ -6,7 +6,7 @@
 
 1. **飞轮**：从已经真投出去的 JD 标题反推搜索词。原来 `keywords.candidates()`
    只有方向名 + 模型凭简历拍的词，投成记录一条都没读——飞轮是断的。
-2. **天津薪资下限**：判定层的 15K 底线早就在跑，但跑在读完详情之后。今晚
+2. **城市2薪资下限**：判定层的 15K 底线早就在跑，但跑在读完详情之后。今晚
    142 条判定里 41 条被薪资闸拦掉，这 41 条全部已经读了详情。卡片上就有
    薪资（实测与详情页 8/8 一致），可以提前到点卡之前。
 3. **黑名单补词**：21:56 投出了「AI新产品/豆包/deepseek/运营销售月入过万」，
@@ -267,22 +267,22 @@ def test_real() -> None:
 
 
 # ------------------------------------------------------------------ 薪资预筛
-BAND = {"by_city": {"天津": 15, "北京": 20}, "min": 15,
+BAND = {"by_city": {"城市2": 15, "城市1": 20}, "min": 15,
         "enabled": True, "max": 45, "cap_ratio": 1.5}
 
 
 def test_prescreen() -> None:
-    print("\n判据 59-10｜天津薪资预筛：15K 必须仍被覆盖")
+    print("\n判据 59-10｜城市2薪资预筛：15K 必须仍被覆盖")
     for s in ("10-15K", "15-20K", "15-25K", "12-18K", "14-16K", "20-30K"):
-        g = tagmatch.salary_skip({"salary": s, "loc": "天津·南开区"}, BAND)
-        chk(f"天津 {s} 放行", g is None, g["reason"] if g else "")
+        g = tagmatch.salary_skip({"salary": s, "loc": "城市2·南开区"}, BAND)
+        chk(f"城市2 {s} 放行", g is None, g["reason"] if g else "")
     for s in ("9-12K", "10-12K", "5-10K", "8-13K"):
-        g = tagmatch.salary_skip({"salary": s, "loc": "天津·南开区"}, BAND)
-        chk(f"天津 {s} 拦", g is not None)
+        g = tagmatch.salary_skip({"salary": s, "loc": "城市2·南开区"}, BAND)
+        chk(f"城市2 {s} 拦", g is not None)
 
     print("\n判据 59-11｜卡片城市写法（带区）能解析")
-    for loc, want in (("天津·南开区·学府", "天津"), ("北京·海淀区", "北京"),
-                      ("天津", "天津"), ("北京·朝阳区·望京", "北京")):
+    for loc, want in (("城市2·南开区·学府", "城市2"), ("城市1·海淀区", "城市1"),
+                      ("城市2", "城市2"), ("城市1·朝阳区·望京", "城市1")):
         chk(f"{loc} → {want}", tagmatch.city_of({"loc": loc}) == want,
             tagmatch.city_of({"loc": loc}))
 

@@ -39,10 +39,10 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 BAND = {"enabled": True, "min": 15.0, "max": 45.0, "cap_ratio": 1.5,
-        "by_city": {"天津": 15.0, "北京": 20.0}}
+        "by_city": {"城市2": 15.0, "城市1": 20.0}}
 
 
-def skip(salary: str, city: str = "北京", band: dict | None = None) -> dict | None:
+def skip(salary: str, city: str = "城市1", band: dict | None = None) -> dict | None:
     return tagmatch.salary_skip({"salary": salary, "city": city},
                                 BAND if band is None else band)
 
@@ -77,10 +77,10 @@ def main() -> int:
     check("  └ 理由写下限", r and "下限" in r["reason"], r and r["reason"])
 
     print("== 城市底线没被改动 ==")
-    check("9-14K 北京 跳（天花板 14 < 20）", skip("9-14K") is not None)
-    check("15-20K 北京 放（天花板 20 = 20）", skip("15-20K") is None)
-    check("7-12K 天津 跳（天花板 12 < 15）", skip("7-12K", "天津") is not None)
-    check("12-24K 天津 放", skip("12-24K", "天津") is None)
+    check("9-14K 城市1 跳（天花板 14 < 20）", skip("9-14K") is not None)
+    check("15-20K 城市1 放（天花板 20 = 20）", skip("15-20K") is None)
+    check("7-12K 城市2 跳（天花板 12 < 15）", skip("7-12K", "城市2") is not None)
+    check("12-24K 城市2 放", skip("12-24K", "城市2") is None)
 
     print("== cap_ratio 不再参与判定（字段保留，改它不影响结果）==")
     for ratio in (2.0, 1.5, 1.2):
@@ -98,12 +98,12 @@ def main() -> int:
     check("「20-30万/年」不参与", skip("20-30万/年") is None)
 
     print("== 上限只有一个来源：岗位卡的 city_bands（SPEC §75） ==")
-    b = goal.bands_of({"city_bands": {"北京": {"min": 18, "max": 45},
-                                      "天津": {"min": 13, "max": 25}}})
+    b = goal.bands_of({"city_bands": {"城市1": {"min": 18, "max": 45},
+                                      "城市2": {"min": 13, "max": 25}}})
     check("cap_by_city 逐城给", b["cap_by_city"],
-          {"北京": 45.0, "天津": 25.0})
+          {"城市1": 45.0, "城市2": 25.0})
     check("空范围的城不设上限（enabled=False）",
-          goal.bands_of({"city_bands": {"北京": {}}})["enabled"] is False)
+          goal.bands_of({"city_bands": {"城市1": {}}})["enabled"] is False)
     check("目标卡不再有 salary_override（四层口径已退休）",
           not hasattr(goal, "salary_override"))
 

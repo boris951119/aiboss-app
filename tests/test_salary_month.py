@@ -1,7 +1,7 @@
 """判据 64：日薪/年薪折月再判，不许「解析不出就放行」（SPEC 53）。
 
 现场（2026-12-09 11:24）：真投出去一条「FDE（前线部署工程师）实习生 ·
-180-220元/天 · 美沃斯」，证据里 `salary_floor: 20`（北京 20K）、
+180-220元/天 · 美沃斯」，证据里 `salary_floor: 20`（城市1 20K）、
 `reason: 必备条件全部具备`——薪资闸一步都没走。
 
 根因：`_SALARY_RX` 只认 `K/千`，「元/天」「万/年」解析成 None；而
@@ -42,10 +42,10 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 
 
 BAND = {"enabled": True, "min": 15.0, "max": 45.0, "cap_ratio": 1.5,
-        "by_city": {"天津": 15.0, "北京": 20.0}}
+        "by_city": {"城市2": 15.0, "城市1": 20.0}}
 
 
-def skip(salary: str, city: str = "北京", band: dict | None = None) -> dict | None:
+def skip(salary: str, city: str = "城市1", band: dict | None = None) -> dict | None:
     return tagmatch.salary_skip({"salary": salary, "city": city},
                                 BAND if band is None else band)
 
@@ -89,22 +89,22 @@ def main() -> int:
           f"{low},{high},{basis}")
 
     print("\n== 判定层：日薪岗必须拦 ==")
-    for s, city in [("180-220元/天", "北京"), ("150-200元/天", "北京"),
-                    ("200-250元/天", "北京"), ("200-250元/天", "天津")]:
+    for s, city in [("180-220元/天", "城市1"), ("150-200元/天", "城市1"),
+                    ("200-250元/天", "城市1"), ("200-250元/天", "城市2")]:
         r = skip(s, city)
         check(f"{s} @{city} 跳过", r is not None, str(r))
         if r:
             check(f"{s} 理由带原文", s in r["reason"], r["reason"])
             check(f"{s} 理由写明折算", "日薪折月" in r["reason"], r["reason"])
 
-    r = skip("180-220元/天", "北京")
-    check("理由含「够不到北京底线」", r and "够不到北京底线" in r["reason"],
+    r = skip("180-220元/天", "城市1")
+    check("理由含「够不到城市1底线」", r and "够不到城市1底线" in r["reason"],
           str(r))
 
     print("\n== 不误杀 ==")
-    check("800-1200元/天 北京放行（折 17.4-26.1K）", skip("800-1200元/天") is None,
+    check("800-1200元/天 城市1放行（折 17.4-26.1K）", skip("800-1200元/天") is None,
           str(skip("800-1200元/天")))
-    check("20-30万/年 北京放行（折 16.7-25K）", skip("20-30万/年") is None,
+    check("20-30万/年 城市1放行（折 16.7-25K）", skip("20-30万/年") is None,
           str(skip("20-30万/年")))
     check("面议 放行（信息不足不猜）", skip("面议") is None, str(skip("面议")))
     check("30-60K·14薪 仍放行（中段不误杀）", skip("30-60K·14薪") is None,
@@ -128,7 +128,7 @@ def main() -> int:
             if not day_rx.search(s):
                 continue
             n += 1
-            if skip(s, str(d.get("city") or "北京")) is not None:
+            if skip(s, str(d.get("city") or "城市1")) is not None:
                 skipped += 1
     check(f"历史日薪记录 {n} 条全部拦下", n > 0 and skipped == n,
           f"{skipped}/{n}")

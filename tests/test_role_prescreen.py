@@ -5,7 +5,7 @@
 也就是说每一条都白花了「点开卡片 → 等加载 → 拉正文」的时间，
 才在 `tagjudge.judge()` 的第一道闸被判掉。
 
-组级账更直观：`AI解决方案专家` 北京组「翻 120 张、开 67 张、判投 2 张」。
+组级账更直观：`AI解决方案专家` 城市1组「翻 120 张、开 67 张、判投 2 张」。
 
 对照组是薪资预筛：它早就前移到卡片级了（`cdp_run.py` 用卡片上的 salary/loc
 调**同一个** `tagmatch.salary_skip`），日志写「薪资预筛（卡片级，未点开）」。
@@ -47,9 +47,9 @@ def chk(name: str, ok: bool, detail: str = "") -> None:
 
 
 def card(i: int, title: str) -> dict:
-    """薪资过得了北京 20K 地板，只有职能能不能过的问题。"""
+    """薪资过得了城市1 20K 地板，只有职能能不能过的问题。"""
     return {"i": i, "jobid": f"job{i}", "title": title, "salary": "20-40K",
-            "company": f"公司{i}", "loc": "北京·朝阳", "applied": False,
+            "company": f"公司{i}", "loc": "城市1·朝阳", "applied": False,
             "x": 700, "y": 400}
 
 
@@ -69,7 +69,7 @@ class fake_cdp:
         self.wheels += 1
 
 
-GROUP = {"position": "AI解决方案专家", "cities": ["北京"],
+GROUP = {"position": "AI解决方案专家", "cities": ["城市1"],
          "label": "AI解决方案专家"}
 
 
@@ -86,7 +86,7 @@ async def run_list(screen: list[dict], target: int = 10):
         opened.append(c.get("title") or "")
         # 正文 <30 字 → 走「JD 提取不完整，保守跳过」分支，不调模型
         return {"title": c.get("title") or "", "salary": c.get("salary") or "",
-                "body": "", "city": "北京", "addr": "北京·朝阳"}
+                "body": "", "city": "城市1", "addr": "城市1·朝阳"}
 
     cdp_run.asyncio.sleep = nosleep
     try:

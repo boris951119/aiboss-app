@@ -55,7 +55,7 @@ def _defaults() -> dict:
     `cities` 只剩两个用途：AI 配满时给可投城市、空白卡时给兜底城市；
     有岗位卡时由 `normalize` 从卡的 city_bands 派生回来。
     """
-    cities = ["北京", "天津"]
+    cities = ["城市1", "城市2"]
     try:
         from . import config_loader
         prof = config_loader.profile() or {}
@@ -368,7 +368,7 @@ def autofill_positions(g: dict) -> list[dict]:
             continue
         # 第一条关键词必须是岗位名。profile 里的 keywords 是**能力词**
         # （多智能体协作、知识图谱检索…），拿去 BOSS 搜出来的是杂物：
-        # 实测「多智能体协作」天津 0 张、北京 9 张，而「智能体系统产品经理」两城都有。
+        # 实测「多智能体协作」城市2 0 张、城市1 9 张，而「智能体系统产品经理」两城都有。
         kws = [r["name"]] + [k for k in (r["keywords"] or []) if k != r["name"]][:2]
         c = _clean_position({"name": r["name"], "keywords": kws,
                              "source": "profile"}, g)
@@ -510,7 +510,7 @@ def save_draft(patch: dict) -> dict:
     cur = _read(GOAL_FILE, {})
     cur["draft"] = draft
     # 只按"patch 里出现了哪些键"记，不按"值有没有变"记——用户把当前值原话
-    # 再说一遍（"天津 15、北京 20"，和默认一样）也算说过，这也是踩过的坑：
+    # 再说一遍（"城市2 15、城市1 20"，和默认一样）也算说过，这也是踩过的坑：
     # 用户说了、界面没反应，以为话没听进去。
     said = set(st["said"])
     said |= {k for k in SAID_FIELDS if k in (patch or {})}
@@ -611,7 +611,7 @@ def add_decision(text: str, title: str = "") -> None:
 
 # ---------------------------------------------------------------- 给 prompt / 引擎用
 def band_text(p: dict) -> str:
-    """一张卡的薪资范围写成一句人话：「天津 13-45K、北京 未设」。"""
+    """一张卡的薪资范围写成一句人话：「城市2 13-45K、城市1 未设」。"""
     bands = p.get("city_bands") or {}
     if not bands:
         return "城市未定"
@@ -633,7 +633,7 @@ def brief(goal: dict | None = None) -> str:
     """一行文字摘要，注入对话 prompt 与投递日志。
 
     逐张写「方向（城市 范围）」：只写一个区间的话，模型下一轮就会把各卡的差异
-    揉平（"天津 13-45、北京 18-45" 被揉成 "13-45K"），用户再确认就改不回来了。
+    揉平（"城市2 13-45、城市1 18-45" 被揉成 "13-45K"），用户再确认就改不回来了。
     """
     g = goal or (load()["confirmed"] or load()["draft"])
     parts = []

@@ -33,8 +33,8 @@ FAIL = 0
 _TMP = tempfile.mkdtemp(prefix="aiboss_mem_")
 goal.GOAL_FILE = Path(_TMP) / "goal.json"
 
-LONG = ("按供给重定城市底线：天津 15K → 13K，今日天津 1310 张曝光、416 个新岗全被 15K 砍掉，"
-        "上限中位数 11K；13K 档可放行 17 个。北京维持 §62.1 卡优先。")
+LONG = ("按供给重定城市底线：城市2 15K → 13K，今日城市2 1310 张曝光、416 个新岗全被 15K 砍掉，"
+        "上限中位数 11K；13K 档可放行 17 个。城市1维持 §62.1 卡优先。")
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
@@ -54,18 +54,18 @@ def reset(memory: dict) -> None:
 def main() -> int:
     print("== 1. 给了 title：原样存、原样读 ==")
     reset({"preferences": [], "decisions": []})
-    goal.add_decision(LONG, title="天津下限降到 13K，北京不动")
+    goal.add_decision(LONG, title="城市2下限降到 13K，城市1不动")
     dec = goal.load()["memory"]["decisions"]
     check("存了 1 条", len(dec) == 1, dec)
-    check("title 原样", dec[0]["title"] == "天津下限降到 13K，北京不动", dec[0].get("title"))
+    check("title 原样", dec[0]["title"] == "城市2下限降到 13K，城市1不动", dec[0].get("title"))
     check("text 原样", dec[0]["text"] == LONG, dec[0].get("text"))
     check("ts 有值", bool(dec[0]["ts"]), dec[0].get("ts"))
-    check("可见标题 = 写入的 title", goal._dec_title(dec[0]) == "天津下限降到 13K，北京不动",
+    check("可见标题 = 写入的 title", goal._dec_title(dec[0]) == "城市2下限降到 13K，城市1不动",
           goal._dec_title(dec[0]))
 
     print("\n== 2. 不给 title：自动算，≤20 字、取自首句 ==")
     reset({"preferences": [], "decisions": []})
-    goal.add_decision("目标收敛到AI产品经理，城市为北京和天津，薪资范围15-45K。补充一句细节。")
+    goal.add_decision("目标收敛到AI产品经理，城市为城市1和城市2，薪资范围15-45K。补充一句细节。")
     d = goal.load()["memory"]["decisions"][0]
     title = goal._dec_title(d)
     check(f"自动 title ≤20 字（{len(title)}）", len(title) <= 20, title)
@@ -75,7 +75,7 @@ def main() -> int:
 
     print("\n== 3. 老格式（只有 ts/text）：现算不炸，text 不动 ==")
     old = {"ts": "2026-12-04T21:50:00",
-           "text": "目标收敛到AI产品经理，城市为北京和天津，薪资范围15-45K"}
+           "text": "目标收敛到AI产品经理，城市为城市1和城市2，薪资范围15-45K"}
     t3 = goal._dec_title(old)
     check("老条目 title 非空", bool(t3), t3)
     check(f"老条目 title ≤20 字（{len(t3)}）", len(t3) <= 20, t3)
@@ -102,11 +102,11 @@ def main() -> int:
 
     print("\n== 5. memory_brief 只出 title，不出施工语 ==")
     reset({"preferences": [], "decisions": []})
-    goal.add_decision(LONG, title="天津下限降到 13K")
+    goal.add_decision(LONG, title="城市2下限降到 13K")
     goal.add_decision("把 draft 的 keywords/ai_word 对齐到 confirmed，导致 dirty 永真（SPEC 72）",
                       title="飞轮改词不再自己卡住")
     brief = goal.memory_brief()
-    check("brief 含 title 1", "天津下限降到 13K" in brief, brief)
+    check("brief 含 title 1", "城市2下限降到 13K" in brief, brief)
     check("brief 含 title 2", "飞轮改词不再自己卡住" in brief, brief)
     for bad in ("§62.1", "dirty", "by_city", "keywords", "ai_word", "confirmed"):
         check(f"brief 不含「{bad}」", bad not in brief, brief)

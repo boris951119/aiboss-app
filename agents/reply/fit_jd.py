@@ -168,8 +168,8 @@ def roles_text() -> str:
 def cities_text() -> str:
     """可接受城市，取自画像而不是写死。
 
-    2026-12-12：这里原来硬编码「北京、天津」——那是作者自己的城市。别人换上
-    自己的画像，prompt 里仍在说"只接受北京天津"，判定方向和实际要求不符；
+    2026-12-12：这里原来硬编码「城市1、城市2」——那是作者自己的城市。别人换上
+    自己的画像，prompt 里仍在说"只接受城市1城市2"，判定方向和实际要求不符；
     另外公开版本也不该带作者的居住城市。口径与 `fit.judge` 里的 `want` 同源
     （`profile.yaml` 的 `locations.cities`），不另开一处配置。
     """
@@ -287,7 +287,7 @@ async def run_samples() -> int:
 def main() -> int:
     if "--dry" in sys.argv:
         print("干跑：不抓 JD，只验证函数签名")
-        print(judge_jd("测试岗", "10-12K", "天津", "负责 AI 产品规划与需求设计", use_model=False))
+        print(judge_jd("测试岗", "10-12K", "城市2", "负责 AI 产品规划与需求设计", use_model=False))
         return 0
     return asyncio.run(run_samples())
 

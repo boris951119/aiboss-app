@@ -90,18 +90,18 @@ def main() -> int:
     # 现在薪资范围只存在于岗位卡的 city_bands，解析见 tests/test_city_bands.py。
     print("\n判据 24-4｜一行的摘要够对账")
     groups = [{"position": "AI产品经理", "keyword": "AI产品经理",
-               "cities": ["北京", "天津"],
-               "city_bands": {"北京": {"min": 20, "max": 45},
-                              "天津": {"min": 13, "max": 45}}},
+               "cities": ["城市1", "城市2"],
+               "city_bands": {"城市1": {"min": 20, "max": 45},
+                              "城市2": {"min": 13, "max": 45}}},
               {"position": "AI讲师", "keyword": "AI讲师",
-               "cities": ["天津"], "city_bands": {"天津": {}}}]
+               "cities": ["城市2"], "city_bands": {"城市2": {}}}]
     s = schedule.brief(groups, schedule.Budget(10, 2))
     chk("写出组数", "2 组" in s, s)
     chk("每组都列出来", "AI产品经理" in s and "AI讲师" in s, s)
     chk("写了每组先分多少", "每组先分" in s, s)
     chk("空的给兜底话", schedule.brief([]) != "", schedule.brief([]))
-    chk("范围写进摘要（天津 13-45K）", "天津 13-45K" in s, s)
-    chk("未设写成「未设」而不是 0K", "天津 未设" in s, s)
+    chk("范围写进摘要（城市2 13-45K）", "城市2 13-45K" in s, s)
+    chk("未设写成「未设」而不是 0K", "城市2 未设" in s, s)
 
     print(f"\n{OK} 通过 / {FAIL} 失败")
     return 1 if FAIL else 0

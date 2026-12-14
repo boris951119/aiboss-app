@@ -38,7 +38,7 @@ def chk(name: str, cond: bool, detail: str = "") -> None:
 
 def card(title: str, salary: str, jobid: str = "") -> dict:
     return {"title": title, "salary": salary, "company": "某公司",
-            "jobid": jobid or f"J-{title}", "loc": "北京·朝阳"}
+            "jobid": jobid or f"J-{title}", "loc": "城市1·朝阳"}
 
 
 def main() -> int:
@@ -76,18 +76,18 @@ def main() -> int:
 
     print("\n判据 25-5｜按方向汇总 + 三个排序视图")
     dump = {"ts": "t", "rows": [
-        {"position": "甲", "keyword": "甲", "city": "北京",
+        {"position": "甲", "keyword": "甲", "city": "城市1",
          "cards": [card(f"甲{i}", "30-40K", f"J-A{i}") for i in range(4)]},
-        {"position": "甲", "keyword": "甲", "city": "天津",
+        {"position": "甲", "keyword": "甲", "city": "城市2",
          "cards": [card(f"甲T{i}", "8-11K", f"J-AT{i}") for i in range(2)]},
-        {"position": "乙", "keyword": "乙", "city": "北京",
+        {"position": "乙", "keyword": "乙", "city": "城市1",
          "cards": [card(f"乙{i}", "55-75K", f"J-B{i}") for i in range(4)]},
     ]}
-    m = market.build(dump, {"甲": {"北京": 20, "天津": 15}, "乙": {"北京": 20}}, cap=45)
+    m = market.build(dump, {"甲": {"城市1": 20, "城市2": 15}, "乙": {"城市1": 20}}, cap=45)
     jia = m["positions"]["甲"]
     chk("甲的岗位数是两城之和", jia["n"] == 6, str(jia))
-    chk("甲只有北京那 4 个达标（天津 8-11K 全低）", jia["ok"] == 4, str(jia))
-    chk("甲最佳城市是北京", jia["best_city"] == "北京", str(jia))
+    chk("甲只有城市1那 4 个达标（城市2 8-11K 全低）", jia["ok"] == 4, str(jia))
+    chk("甲最佳城市是城市1", jia["best_city"] == "城市1", str(jia))
     yi = m["positions"]["乙"]
     chk("乙全部超上限（55 起 > 45）", yi["ok"] == 0, str(yi))
 

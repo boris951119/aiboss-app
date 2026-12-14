@@ -68,9 +68,9 @@ def skip(name: str, why: str = "") -> None:
 
 
 def card(i: int, title: str) -> dict:
-    """薪资过得了北京 20K 地板，只剩 AI 相关性这一关。"""
+    """薪资过得了城市1 20K 地板，只剩 AI 相关性这一关。"""
     return {"i": i, "jobid": f"job{i}", "title": title, "salary": "20-40K",
-            "company": f"公司{i}", "loc": "北京·朝阳", "applied": False,
+            "company": f"公司{i}", "loc": "城市1·朝阳", "applied": False,
             "x": 700, "y": 400}
 
 
@@ -103,9 +103,9 @@ async def run_list(screen: list[dict], position: str, target: int = 10):
         opened.append(c.get("title") or "")
         # 正文 <30 字 → 走「JD 提取不完整，保守跳过」分支，不调模型
         return {"title": c.get("title") or "", "salary": c.get("salary") or "",
-                "body": "", "city": "北京", "addr": "北京·朝阳"}
+                "body": "", "city": "城市1", "addr": "城市1·朝阳"}
 
-    group = {"position": position, "cities": ["北京"], "label": position}
+    group = {"position": position, "cities": ["城市1"], "label": position}
     cdp_run.asyncio.sleep = nosleep
     try:
         r = cdp_run.CdpRunner(apply=False)

@@ -46,13 +46,13 @@ def chk(name: str, ok: bool, detail: str = "") -> None:
 
 def card(i: int, jobid: bool = True, title: str | None = None,
          company: str | None = None) -> dict:
-    """一张低于北京 20K 地板的卡：一定被卡片级薪资预筛拦掉，不进判定。"""
+    """一张低于城市1 20K 地板的卡：一定被卡片级薪资预筛拦掉，不进判定。"""
     return {"i": 0,
             "jobid": f"j{i}" if jobid else "",
             "title": title if title is not None else f"AI产品经理{i}",
             "salary": "5-8K",
             "company": company if company is not None else f"公司{i}",
-            "loc": "北京·朝阳", "applied": False, "x": 700, "y": 400}
+            "loc": "城市1·朝阳", "applied": False, "x": 700, "y": 400}
 
 
 class fake_cdp:
@@ -87,10 +87,10 @@ class fake_cdp:
         return None
 
 
-# 卡片的薪资范围（SPEC §75）：本文件所有卡都是 5-8K，必须被北京 20K 地板拦掉、
+# 卡片的薪资范围（SPEC §75）：本文件所有卡都是 5-8K，必须被城市1 20K 地板拦掉、
 # 不进判定。范围写在组上而不是靠 profile 兜底——投递链路已不再读 profile。
-GROUP = {"position": "AI产品经理", "cities": ["北京"], "label": "AI产品经理",
-         "city_bands": {"北京": {"min": 20}}}
+GROUP = {"position": "AI产品经理", "cities": ["城市1"], "label": "AI产品经理",
+         "city_bands": {"城市1": {"min": 20}}}
 
 
 async def run_list(screens: list[list[dict]], target: int = 10) -> tuple[dict, fake_cdp]:
