@@ -44,7 +44,7 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 
 def card(i: int) -> dict:
     return {"i": i, "jobid": f"j{i}", "title": f"AI产品经理{i}", "salary": "20-30K",
-            "company": f"公司{i}", "loc": "北京", "applied": False, "x": 700, "y": 400}
+            "company": f"公司{i}", "loc": "城市1", "applied": False, "x": 700, "y": 400}
 
 
 class fake_runner:
@@ -73,16 +73,16 @@ class fake_runner:
 # ---------------------------------------------------------------- collect
 def t_collect() -> list[dict]:
     print("\n判据 67-7｜collect：搜索失败的城市不许带 stats 回来")
-    groups = [{"position": "AI解决方案专家", "cities": ["北京", "天津"]}]
+    groups = [{"position": "AI解决方案专家", "cities": ["城市1", "城市2"]}]
     cand = {"AI解决方案专家": [{"word": "AI解决方案专家", "why": "对照组"},
                               {"word": "产品经理", "why": "飞轮候选"}]}
-    floors = {"AI解决方案专家": {"北京": 20, "天津": 15}}
+    floors = {"AI解决方案专家": {"城市1": 20, "城市2": 15}}
 
     ok_map = {
-        ("北京", "AI解决方案专家"): True,
-        ("天津", "AI解决方案专家"): False,     # 城市弹窗里没有天津
-        ("北京", "产品经理"): False,            # URL 里 query 还是旧词
-        ("天津", "产品经理"): False,
+        ("城市1", "AI解决方案专家"): True,
+        ("城市2", "AI解决方案专家"): False,     # 城市弹窗里没有城市2
+        ("城市1", "产品经理"): False,            # URL 里 query 还是旧词
+        ("城市2", "产品经理"): False,
     }
     r = fake_runner(ok_map, [card(i) for i in range(12)])
     rows = asyncio.run(autotune.collect(groups, cand, floors, 45.0, runner=r))
@@ -92,10 +92,10 @@ def t_collect() -> list[dict]:
 
     first = by_word.get("AI解决方案专家") or {}
     cities1 = {c["city"]: c for c in (first.get("cities") or [])}
-    check("成功的城市有 stats", (cities1.get("北京") or {}).get("stats") is not None,
-          str(cities1.get("北京")))
-    check("失败的城市 stats 为 None", (cities1.get("天津") or {}).get("stats") is None,
-          str(cities1.get("天津")))
+    check("成功的城市有 stats", (cities1.get("城市1") or {}).get("stats") is not None,
+          str(cities1.get("城市1")))
+    check("失败的城市 stats 为 None", (cities1.get("城市2") or {}).get("stats") is None,
+          str(cities1.get("城市2")))
     check("failed 只数失败的城", first.get("failed") == 1, str(first.get("failed")))
 
     second = by_word.get("产品经理") or {}
@@ -118,7 +118,7 @@ def t_pick(rows: list[dict]) -> None:
           str((picked.get("AI解决方案专家") or {}).get("word")))
 
     all_fail = [{"position": "AI解决方案专家", "word": "产品经理", "why": "候选",
-                 "cities": [{"city": "北京", "ok": False, "stats": None}], "failed": 1}]
+                 "cities": [{"city": "城市1", "ok": False, "stats": None}], "failed": 1}]
     check("整行全失败 → 该方向完全不出现",
           "AI解决方案专家" not in keywords.pick(all_fail, role_filter=None), "")
 
@@ -141,8 +141,8 @@ def t_run() -> None:
 
     async def fake_collect(groups, cand, floors, cap, runner=None):
         return [{"position": "AI解决方案专家", "word": "产品经理", "why": "候选",
-                 "cities": [{"city": "北京", "ok": False, "stats": None},
-                            {"city": "天津", "ok": False, "stats": None}],
+                 "cities": [{"city": "城市1", "ok": False, "stats": None},
+                            {"city": "城市2", "ok": False, "stats": None}],
                  "failed": 2}]
 
     def fake_mark(total, res):
@@ -150,7 +150,7 @@ def t_run() -> None:
         return res
 
     try:
-        autotune._groups = lambda: [{"position": "AI解决方案专家", "cities": ["北京", "天津"]}]
+        autotune._groups = lambda: [{"position": "AI解决方案专家", "cities": ["城市1", "城市2"]}]
         autotune._candidates = lambda g, m: {"AI解决方案专家": [{"word": "产品经理"}]}
         autotune.collect = fake_collect
         keywords.pick = lambda rows, role_filter=None: {}

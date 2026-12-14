@@ -36,7 +36,7 @@ from src.tags import _major_group, _major_ok, is_major_fact  # noqa: E402
 OK = 0
 FAIL = 0
 
-# 真实简历：天津大学仁爱学院 物流工程（工学门类）
+# 真实简历：城市2大学仁爱学院 物流工程（工学门类）
 RESUME = {"degree": "本科", "years": 8, "major": "物流工程", "tags": []}
 
 

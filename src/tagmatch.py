@@ -473,7 +473,7 @@ def ai_relevance_gate(title: str, body: str, cfg: dict,
     """AI 相关性闸：这个岗位到底是不是 AI 岗。放行返回 None（SPEC §58）。
 
     2026-12-09 23:46/23:49 两条误投的由来：`AI产品经理` 的白名单含「产品」，
-    冠农物产「产品经理（疆内/疆外）」和雅迪「产品企划（用户体验）」都过了职能闸；
+    公司6物产「产品经理（疆内/疆外）」和公司7「产品企划（用户体验）」都过了职能闸；
     农业、两轮车又不在 `domain_filter.exclude` 里，方向闸也不响。整条判定链
     没有任何一道闸问过「这是不是 AI 岗」，于是两份全文没提 AI 的 JD 被真投出去。
 
@@ -868,7 +868,7 @@ def match(resume: dict, jd: dict, index: dict | None = None,
 
     # 业务赛道只在"要求段全是通用软技能、must 为空"时补一条，用来堵住
     # "标题叫 AI 产品经理、实为 SCRM 销售产品"这类 JD 掉进兜底跳过的问题。
-    # 不作为常规门槛叠加：时美时代那条「做过 ERP、进销存、供应链系统」是
+    # 不作为常规门槛叠加：公司13那条「做过 ERP、进销存、供应链系统」是
     # 经验要求而非岗位赛道，叠加进去会把一条 5 分好岗误判为跳过。
     domain = (jd.get("business_domain") or "").strip()
     if not must_tag and domain and not _covers_domain(resume, domain):

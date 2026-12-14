@@ -89,7 +89,7 @@ def _run() -> None:
     ]
     p: dict[str, dict] = {}
     kp._merge(p, cards)
-    d = kp.summarize("FDE", "北京", p, [3, 6])
+    d = kp.summarize("FDE", "城市1", p, [3, 6])
     check("unique = 6", d["unique"] == 6, str(d["unique"]))
     check("含词率 3/6 = 0.5（全角算命中，AI交付工程师不算）",
           d["word_ratio"] == 0.5, str(d["word_ratio"]))
@@ -99,7 +99,7 @@ def _run() -> None:
     check("从 3 涨到 6 → grew=True", d["grew"] is True)
     check("titles 只留前 12 条", len(d["titles"]) <= 12, str(len(d["titles"])))
 
-    d2 = kp.summarize("FDE", "北京", {}, [])
+    d2 = kp.summarize("FDE", "城市1", {}, [])
     check("空池不炸：unique=0、含词率 0", d2["unique"] == 0 and d2["word_ratio"] == 0.0)
     check("空池 p50 为 None（不能编一个数）", d2["p50_high"] is None, str(d2["p50_high"]))
     check("不给方向时不算过闸（不许凭空填 0）", "gate_pass" not in d2, str(list(d2)))
@@ -116,14 +116,14 @@ def _run() -> None:
         card("m3", "高级管理", "C"),
         card("m4", "行政管理岗", "D"),
     ])
-    d3 = kp.summarize("AI产品总监", "北京", mix, [4], position="高级管理岗", rf=rf)
+    d3 = kp.summarize("AI产品总监", "城市1", mix, [4], position="高级管理岗", rf=rf)
     check("高级管理岗白名单：总监放、经理拦、通用管理拦",
           d3["gate_pass"] == 1, f"{d3.get('gate_pass')} {d3.get('gate_examples')}")
     check("过闸率 = 1/4", d3["gate_pass_ratio"] == 0.25, str(d3.get("gate_pass_ratio")))
     check("过闸样例只列放行的", d3.get("gate_examples") == ["AI产品总监"],
           str(d3.get("gate_examples")))
 
-    d4 = kp.summarize("AI产品总监", "北京", mix, [4], position="AI产品经理", rf=rf)
+    d4 = kp.summarize("AI产品总监", "城市1", mix, [4], position="AI产品经理", rf=rf)
     check("换成产品方向：含「产品」的两条都放（子串口径，总监也算产品岗）",
           d4["gate_pass"] == 2, f"{d4.get('gate_pass')} {d4.get('gate_examples')}")
     check("同一条「AI产品总监」在两个方向下场不同（1 vs 2），说明白名单是按方向判的",
@@ -166,7 +166,7 @@ def _run() -> None:
         [card("a4", "FDE"), card("a5", "FDE"), card("a6", "FDE")],
     ]
     r = FakeCdp(b)
-    out = asyncio.run(kp.count_recall(r, "北京", "FDE", max_scrolls=10, pause=0))
+    out = asyncio.run(kp.count_recall(r, "城市1", "FDE", max_scrolls=10, pause=0))
     check("到底就停，不滚满 10 屏", r.wheels <= 4, f"wheel={r.wheels}")
     check("去重后 6 张（重复卡不重复计）", out["unique"] == 6, str(out["unique"]))
     check("到底时 hit_limit=False", out.get("hit_limit") is False, str(out.get("hit_limit")))
@@ -174,14 +174,14 @@ def _run() -> None:
     # 一直有新卡 → 滚满上限，并明确标"没到底"
     b2 = [[card(f"b{i}", "FDE") for i in range(i * 3, i * 3 + 3)] for i in range(10)]
     r2 = FakeCdp(b2)
-    out2 = asyncio.run(kp.count_recall(r2, "北京", "FDE", max_scrolls=3, pause=0))
+    out2 = asyncio.run(kp.count_recall(r2, "城市1", "FDE", max_scrolls=3, pause=0))
     check("滚满上限即停", r2.wheels == 3, f"wheel={r2.wheels}")
     check("没到底时 hit_limit=True（不能说成总数）",
           out2.get("hit_limit") is True, str(out2.get("hit_limit")))
     check("上限 3 屏至少 9 张", out2["unique"] >= 9, str(out2["unique"]))
 
     r3 = FakeCdp([], ok=False)
-    out3 = asyncio.run(kp.count_recall(r3, "北京", "FDE", max_scrolls=5, pause=0))
+    out3 = asyncio.run(kp.count_recall(r3, "城市1", "FDE", max_scrolls=5, pause=0))
     check("搜索失败 → ok=False，不许报 0 张当结论",
           out3["ok"] is False and "reason" in out3, str(out3))
     check("失败时 unique 为 0 但带 reason 区分", out3["unique"] == 0)

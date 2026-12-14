@@ -60,11 +60,11 @@ def card(title: str, salary: str, jobid: str = "") -> dict:
     global _SEQ
     _SEQ += 1
     return {"title": title, "salary": salary, "company": "某公司",
-            "loc": "北京·海淀区", "jobid": jobid or f"j{_SEQ}"}
+            "loc": "城市1·海淀区", "jobid": jobid or f"j{_SEQ}"}
 
 
 def city_row(cards: list[dict], floor=20, cap=45) -> dict:
-    return {"city": "北京", "ok": True,
+    return {"city": "城市1", "ok": True,
             "stats": market.stats_for(cards, floor, cap), "cards": cards}
 
 
@@ -131,7 +131,7 @@ def main() -> int:
     print("\n判据 60-6｜缺卡片的方向整体退回薪资口径，不混口径")
     rows = [row("词A", [card("AI产品经理", "20-30K")], "甲"),
             {"position": "甲", "word": "词B", "why": "",
-             "cities": [{"city": "北京", "ok": True,
+             "cities": [{"city": "城市1", "ok": True,
                          "stats": market.stats_for([card("AI产品总监", "20-30K")], 20, 45)}]}]
     p = keywords.pick(rows, role_filter=RF)["甲"]
     chk("退回 salary", p.get("criterion") == "salary", str(p))

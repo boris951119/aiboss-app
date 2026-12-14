@@ -387,7 +387,7 @@ class VisualAgent:
                 break
             if not company and band:
                 company = band[0].text
-            # 公司行常有图标/水印被 OCR 粘在前面（"■*深思维"、"om。 深思维"），取中文尾巴
+            # 公司行常有图标/水印被 OCR 粘在前面（"■*公司1"、"om。 公司1"），取中文尾巴
             if company:
                 m = re.search(r"[\u4e00-\u9fa5][\u4e00-\u9fa5A-Za-z0-9（）()·]*$",
                               company.strip())

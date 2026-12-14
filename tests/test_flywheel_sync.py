@@ -29,7 +29,7 @@ def check(name, got, want):
 
 def card(name, kw):
     # 2026-12-11（SPEC §75）：薪资范围在 city_bands，不再有 salary_min/cities。
-    return {"name": name, "keywords": [kw], "city_bands": {"北京": {}},
+    return {"name": name, "keywords": [kw], "city_bands": {"城市1": {}},
             "source": "user", "locked": True,
             "why": "判据 110 构造卡", "ai_word": {}}
 
@@ -81,7 +81,7 @@ try:
     print("== ④ draft 其它字段未被改 ==")
     # 2026-12-11（SPEC §75）：salary_min/cities/city_salary_min 三键退休，
     # 卡的薪资范围在 city_bands，飞轮改词不该碰它。
-    check("draft city_bands 未动", dps["FDE"]["city_bands"], {"北京": {}})
+    check("draft city_bands 未动", dps["FDE"]["city_bands"], {"城市1": {}})
     check("draft 不带退休键",
           [k for k in ("salary_min", "cities", "city_salary_min")
            if k in dps["FDE"]], [])
@@ -97,11 +97,11 @@ try:
 
     print("== ⑥ dirty 样本（非关键词差异）必须拒写且不动文件 ==")
     d = doc()
-    # 只把 draft 的 FDE 城市加一个天津，confirmed 仍是只投北京 —— 这才是「用户正在改口径」。
+    # 只把 draft 的 FDE 城市加一个城市2，confirmed 仍是只投城市1 —— 这才是「用户正在改口径」。
     # 原来改的是 salary_min，那个键 2026-12-11 已退休（SPEC §75），改它不再产生 dirty。
     for p in d["draft"]["positions"]:
         if p["name"] == "FDE":
-            p["city_bands"] = {"北京": {}, "天津": {}}
+            p["city_bands"] = {"城市1": {}, "城市2": {}}
     path.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     check("构造后 dirty", goal.load()["dirty"], True)
     before = path.read_text(encoding="utf-8")

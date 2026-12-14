@@ -68,11 +68,11 @@ def main() -> int:
 
         print("\n判据 26-2｜有数据就带三个榜和一句话")
         raw = {"ts": "2026-12-05T23:24:31", "cap": 45,
-               "rows": [{"position": "甲", "city": "北京", "n": 4, "parsed": 4,
+               "rows": [{"position": "甲", "city": "城市1", "n": 4, "parsed": 4,
                          "ok": 3, "ok_ratio": 0.75, "p50_high": 40,
                          "under_floor": 1, "over_cap": 0}],
                "positions": {"甲": {"n": 4, "ok": 3, "parsed": 4, "ok_ratio": 0.75,
-                                    "p50_high": 40, "best_city": "北京", "cities": []}}}
+                                    "p50_high": 40, "best_city": "城市1", "cities": []}}}
         srv.MARKET_FILE.write_text(json.dumps(raw, ensure_ascii=False), encoding="utf-8")
         m = srv._market()
         chk("一句话说得出", "甲" in m["brief"], m["brief"])

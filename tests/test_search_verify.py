@@ -48,7 +48,7 @@ def check(name: str, ok: bool, detail: str = "") -> None:
 def card(i: int, jobid: bool = True) -> dict:
     return {"i": i, "jobid": f"j{i}" if jobid else "",
             "title": f"AI产品经理{i}", "salary": "20-30K",
-            "company": f"公司{i}", "loc": "北京", "applied": False,
+            "company": f"公司{i}", "loc": "城市1", "applied": False,
             "x": 700, "y": 400}
 
 
@@ -59,7 +59,7 @@ class fake_page:
     `a.search-btn`），不能用中文关键词——JS 里到处是中文注释，会误命中。
     """
 
-    def __init__(self, url: str, cards: list[dict], city: str = "北京"):
+    def __init__(self, url: str, cards: list[dict], city: str = "城市1"):
         self._url = url
         self.cards = cards
         self.city = city
@@ -94,7 +94,7 @@ class fake_page:
 
 
 def run_goto(keyword: str, url: str, cards: list[dict], last: dict | None = None,
-             city: str = "北京"):
+             city: str = "城市1"):
     """同步跑一次 goto_search，返回 (ok, runner)。
 
     注意：下面用 `cdp_run.asyncio.sleep = nosleep` 把等待抹成 0，那是**全局**改动
@@ -224,7 +224,7 @@ def t_replay() -> None:
     # 真实失败的那两次也要仍然失败
     ok2, _ = run_goto("产品经理", "https://www.zhipin.com/web/geek/jobs?city=101030100&query=AI产品经理",
                       [card(i) for i in range(134)])
-    check("天津那条同样失败", ok2 is False, str(ok2))
+    check("城市2那条同样失败", ok2 is False, str(ok2))
 
     ok3, _ = run_goto("AI产品经理",
                       "https://www.zhipin.com/web/geek/jobs?city=101010100&query=AI产品经理",
@@ -237,13 +237,13 @@ def t_chain() -> None:
     print("\n判据 67-6｜一个方向全失败 → 不进 picked → confirmed 不动")
     rows = [
         {"position": "AI产品经理", "word": "AI产品经理", "why": "对照组",
-         "cities": [{"city": "北京", "ok": True,
+         "cities": [{"city": "城市1", "ok": True,
                      "stats": {"n": 20, "ok": 12, "parsed": 18, "p50_high": 30.0},
                      "cards": [card(i) for i in range(18)]}], "failed": 0},
         # 这个词两个城市都没搜成 —— stats 全 None，正是修好之后的样子
         {"position": "AI解决方案专家", "word": "产品经理", "why": "飞轮候选",
-         "cities": [{"city": "北京", "ok": False, "stats": None},
-                    {"city": "天津", "ok": False, "stats": None}], "failed": 2},
+         "cities": [{"city": "城市1", "ok": False, "stats": None},
+                    {"city": "城市2", "ok": False, "stats": None}], "failed": 2},
     ]
     picked = keywords.pick(rows, role_filter=None)
     check("失败的方向不在 picked 里", "AI解决方案专家" not in picked, str(list(picked)))

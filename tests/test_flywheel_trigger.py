@@ -178,8 +178,8 @@ def test_adaptive() -> None:
 # ------------------------------------------------------------------ 候选与写回
 def test_candidates() -> None:
     print("\n[候选] 方向名永远第一（对照组），飞轮候选跟在后面")
-    groups = [{"position": "AI产品经理", "cities": ["北京"]},
-              {"position": "FDE", "cities": ["天津"]}]
+    groups = [{"position": "AI产品经理", "cities": ["城市1"]},
+              {"position": "FDE", "cities": ["城市2"]}]
     mined = {"AI产品经理": [{"word": "产品经理", "from": "greeted", "hits": 11},
                             {"word": "智能体产品经理", "from": "greeted", "hits": 5}],
              "FDE": [{"word": "FDE落地工程师", "from": "greeted", "hits": 1}]}
@@ -203,11 +203,11 @@ def test_apply() -> None:
     with tempfile.TemporaryDirectory() as d:
         goal.GOAL_FILE = Path(d) / "goal.json"
         try:
-            card = {"roles": ["AI产品经理"], "cities": ["北京"],
-                    "salary_min": 20, "salary_max": 45, "city_floors": {"北京": 20},
+            card = {"roles": ["AI产品经理"], "cities": ["城市1"],
+                    "salary_min": 20, "salary_max": 45, "city_floors": {"城市1": 20},
                     "positions": [{"name": "AI产品经理",
                                    "keywords": ["AI产品经理"],
-                                   "cities": ["北京"], "salary_min": 20,
+                                   "cities": ["城市1"], "salary_min": 20,
                                    "source": "user", "locked": True, "why": "",
                                    "ai_word": {}}],
                     "dismissed": [], "exclude_directions": [],
@@ -243,7 +243,7 @@ def test_apply() -> None:
 
             # draft ≠ confirmed 时必须拒绝：用户正在改口径，
             # 这时候写 confirmed，他一确认就被草稿覆盖，白改一场。
-            goal.save_draft({"cities": ["天津"]})
+            goal.save_draft({"cities": ["城市2"]})
             r3 = autotune.apply_to_card(picked)
             chk("有未确认改动时拒绝写回", r3["ok"] is False, str(r3))
             chk("拒绝时说清原因", "未确认" in (r3.get("reason") or ""), str(r3))

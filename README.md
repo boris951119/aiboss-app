@@ -79,7 +79,7 @@ open data/reply/review/draft_review.html
 选词 / 评估一个关键词能捞到多少岗（只搜、不投）：
 
 ```bash
-.venv/bin/python keyword_probe.py --count FDE --city 北京   # 有多少岗、过闸几张
+.venv/bin/python keyword_probe.py --count FDE --city 城市1   # 有多少岗、过闸几张
 .venv/bin/python keyword_probe.py --from-goal               # 卡上每个词 × 它自己的方向
 ```
 
@@ -88,7 +88,7 @@ open data/reply/review/draft_review.html
 ```bash
 .venv/bin/python pool_report.py                        # 台账 + 近 3 天首见岗位
 .venv/bin/python pool_report.py --days 1               # 只看近 1 天
-.venv/bin/python pool_report.py --pool "北京|AI产品总监"  # 单个池子的逐轮记录
+.venv/bin/python pool_report.py --pool "城市1|AI产品总监"  # 单个池子的逐轮记录
 ```
 
 一个池子连续 2 轮新增率低于 5% 会自动冷却 72 小时（`profile.yaml` 的

@@ -97,7 +97,7 @@ class FitVerdict(BaseModel):
 def _city_ok(job_city: str, want: list[str]) -> bool | None:
     """岗位城市是否在目标城市里。读不到城市返回 None（不据此判）。
 
-    真实卡片的城市可能带区：「北京·朝阳区」「北京 海淀」。所以按前缀认。
+    真实卡片的城市可能带区：「城市1·朝阳区」「城市1 海淀」。所以按前缀认。
     """
     c = (job_city or "").strip()
     if not c:
@@ -109,7 +109,7 @@ def _city_ok(job_city: str, want: list[str]) -> bool | None:
 
 
 def _unwrap(text: str) -> str:
-    """职位卡的城市行有时是「北京·朝阳」还夹着别的，取最前一段。"""
+    """职位卡的城市行有时是「城市1·朝阳」还夹着别的，取最前一段。"""
     return re.split(r"[·,，\s]", (text or "").strip())[0]
 
 

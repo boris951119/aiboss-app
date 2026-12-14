@@ -179,9 +179,9 @@ def main() -> int:
 
         print("\n判据 56-9｜AI 精配：已否决写进提示词，全被挡时给原因")
         goal.GOAL_FILE.write_text(json.dumps({
-            "draft": {"roles": ["AI产品经理"], "cities": ["北京"],
+            "draft": {"roles": ["AI产品经理"], "cities": ["城市1"],
                       "positions": [{"name": "AI产品经理", "source": "user",
-                                     "cities": ["北京"]}],
+                                     "cities": ["城市1"]}],
                       "dismissed": ["AI负责人", "AI解决方案架构师"]},
         }, ensure_ascii=False), encoding="utf-8")
 
@@ -191,9 +191,9 @@ def main() -> int:
             seen.append(msgs[-1]["content"])
             # 故意推两个都被删过的：这就是 12-08 的实际情形
             return {"positions": [
-                {"name": "AI负责人", "why": "带过 20 人团队", "cities": ["北京"],
+                {"name": "AI负责人", "why": "带过 20 人团队", "cities": ["城市1"],
                  "keywords": ["AI负责人"], "salary_min": 35},
-                {"name": "AI解决方案架构师", "why": "做过政企方案", "cities": ["北京"],
+                {"name": "AI解决方案架构师", "why": "做过政企方案", "cities": ["城市1"],
                  "keywords": ["AI解决方案架构师"], "salary_min": 30},
             ]}
 
@@ -219,7 +219,7 @@ def main() -> int:
         def fake_chat2(msgs, **kw):
             return {"positions": [
                 {"name": "AI产品运营", "why": "做过增长与内容，带过 5 人小组",
-                 "cities": ["北京"], "keywords": ["AI产品运营"], "salary_min": 25}]}
+                 "cities": ["城市1"], "keywords": ["AI产品运营"], "salary_min": 25}]}
 
         llm_client.chat = fake_chat2
         try:
@@ -233,8 +233,8 @@ def main() -> int:
 
         print("\n判据 56-11｜卡满了也要说清楚（这条以前是 HTTP 200）")
         goal.GOAL_FILE.write_text(json.dumps({
-            "draft": {"roles": ["AI产品经理"], "cities": ["北京"],
-                      "positions": [{"name": n, "source": "user", "cities": ["北京"]}
+            "draft": {"roles": ["AI产品经理"], "cities": ["城市1"],
+                      "positions": [{"name": n, "source": "user", "cities": ["城市1"]}
                                     for n in ["A岗", "B岗", "C岗", "D岗", "E岗"]]},
         }, ensure_ascii=False), encoding="utf-8")
         r3 = positions.suggest(n=2)

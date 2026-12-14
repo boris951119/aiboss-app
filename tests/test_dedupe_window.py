@@ -39,22 +39,22 @@ def main() -> int:
         print(f"{'OK  ' if ok else 'FAIL'} {name:44s} 得 {got!r:18s} 期望 {want!r}")
 
     # 历史：A 公司 10 小时前投过一个 AI 产品经理
-    hist = [rec("深思维科技有限公司", "AI产品经理", "j-a1", 10)]
+    hist = [rec("公司1科技有限公司", "AI产品经理", "j-a1", 10)]
 
     print("== 判据 5：6 条 ==")
 
     # 1. 同公司不同岗位，10 小时前投过 → 放行
-    g1 = dedupe.company_gate(hist, "深思维", now=NOW)
+    g1 = dedupe.company_gate(hist, "公司1", now=NOW)
     chk("1 同公司不同岗位（10h）→ 放行", g1["dup"], False)
 
     # 2. 同公司不同岗位，71 小时前投过 → 放行
-    hist71 = [rec("深思维科技有限公司", "AI产品经理", "j-a1", 71)]
-    g2 = dedupe.company_gate(hist71, "深思维", now=NOW)
+    hist71 = [rec("公司1科技有限公司", "AI产品经理", "j-a1", 71)]
+    g2 = dedupe.company_gate(hist71, "公司1", now=NOW)
     chk("2 同公司不同岗位（71h）→ 放行", g2["dup"], False)
 
     # 3. 同公司同岗位（归一化相同）→ 拦 gate=pair
     idx = dedupe.Index(hist)
-    r3 = idx.check("深思维", "ai 产品经理", jobid="j-a2")   # 换 jobid，标题等价
+    r3 = idx.check("公司1", "ai 产品经理", jobid="j-a2")   # 换 jobid，标题等价
     chk("3 同公司同岗位 → gate=pair", (r3["dup"], r3["gate"]), (True, "pair"))
 
     # 4. 同 jobid → 拦 gate=jobid
@@ -67,35 +67,35 @@ def main() -> int:
         (False, False, 0))
 
     # 6. 同公司第 3 条（dense_n=3）→ 放行但带 dense
-    hist3 = [rec("深思维", f"岗位{i}", f"j-{i}", 5 * i) for i in range(3)]
-    g6 = dedupe.company_gate(hist3, "深思维", dense_n=3, now=NOW)
+    hist3 = [rec("公司1", f"岗位{i}", f"j-{i}", 5 * i) for i in range(3)]
+    g6 = dedupe.company_gate(hist3, "公司1", dense_n=3, now=NOW)
     chk("6 同公司第 3 条 → 放行、标记 dense", (g6["dup"], g6["dense"], g6["count"]),
         (False, True, 3))
 
     print("\n== 开关验证（不算判据，证明可收紧） ==")
-    g7 = dedupe.company_gate(hist, "深思维", max_in_window=1, now=NOW)
+    g7 = dedupe.company_gate(hist, "公司1", max_in_window=1, now=NOW)
     chk("A company_72h_max=1 → 恢复硬拦", (g7["dup"], g7["gate"]), (True, "company_72h"))
-    g8 = dedupe.company_gate(hist, "深思维", max_in_window=None, now=NOW)
+    g8 = dedupe.company_gate(hist, "公司1", max_in_window=None, now=NOW)
     chk("B company_72h_max=null → 放开", g8["dup"], False)
 
     # 窗口边界：73 小时前的记录不该算进来
-    hist73 = [rec("深思维", "AI产品经理", "j-x", 73)]
+    hist73 = [rec("公司1", "AI产品经理", "j-x", 73)]
     chk("C 73 小时前 → 窗口外、count=0",
-        dedupe.company_window(hist73, "深思维", now=NOW)["count"], 0)
+        dedupe.company_window(hist73, "公司1", now=NOW)["count"], 0)
 
     # ---- 归一化回归：抓取残留的英文小尾巴 -------------------------------
     print("\n== 归一化回归（英文小尾巴前缀） ==")
-    # 真实噪声：原文大概是 "xx.com 深思维"，抓取把 c 吞了 → "om。 深思维"
-    chk("D 'om。 深思维' → '深思维'",
-        dedupe.norm_company("om。 深思维"), "深思维")
+    # 真实噪声：原文大概是 "xx.com 公司1"，抓取把 c 吞了 → "om。 公司1"
+    chk("D 'om。 公司1' → '公司1'",
+        dedupe.norm_company("om。 公司1"), "公司1")
     chk("E 三个变体归一后同一个 key",
         len({dedupe.pair_key(n, "AI产品经理")
-             for n in ("om。 深思维", "■*深思维", "深思维")}), 1)
+             for n in ("om。 公司1", "■*公司1", "公司1")}), 1)
     # 反向保护：不能把 `IBM 中国` 剥成 `中国`（那会并掉所有带"中国"的公司）
     chk("F 'IBM 中国' 不被误剥 → 'ibm'",
         dedupe.norm_company("IBM 中国"), "ibm")
-    chk("G 正常公司名不受影响 → '米高蒲志'",
-        dedupe.norm_company("米高蒲志人才服务公司"), "米高蒲志")
+    chk("G 正常公司名不受影响 → '公司4'",
+        dedupe.norm_company("公司4人才服务公司"), "公司4")
 
     print(f"\n判据 5：{'6/6 通过' if bad <= 0 or bad == 0 else f'{6 - bad}/6'}"
           f"（开关与边界 3 条{'也过' if bad == 0 else '有问题'}）")

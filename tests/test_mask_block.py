@@ -5,7 +5,7 @@
     11:32:24  第 1/2 组「AI产品经理」…（翻 240 张卡、判 0 条）
     11:32:35  点了搜索但 URL 里的关键词对不上（要搜「AI解决方案专家」，
               URL 是 query='AI产品经理'）
-    11:32:37  城市弹窗里没有「北京」（可见：[]）
+    11:32:37  城市弹窗里没有「城市1」（可见：[]）
     11:32:37  整轮一个都没投成（4 个方向都搜过了）
 
 只读探针抓到的真相：`.upload-resume-dialog` 全屏 1425×853、z=1001，
@@ -87,7 +87,7 @@ class FakeCdp:
         if "search-btn" in js:
             return {"x": 520, "y": 60, "text": "搜索"}
         if "city-label" in js:
-            return {"x": 300, "y": 60, "cur": "北京"}
+            return {"x": 300, "y": 60, "cur": "城市1"}
         if "li.job-card-box" in js:             # JS_CARDS
             return self.cards
         if "location.href" in js:
@@ -286,7 +286,7 @@ def main() -> int:
 
     print("\n== 判据 82：被遮罩挡住 → 关掉 → 搜索自动重试（真跑一次 goto_search）==")
     card = {"i": 0, "jobid": "j0", "title": "AI产品经理", "salary": "20-30K",
-            "company": "公司0", "loc": "北京", "applied": False, "x": 700, "y": 400}
+            "company": "公司0", "loc": "城市1", "applied": False, "x": 700, "y": 400}
     cdp6 = FakeCdp([[mask("dialog-wrap upload-resume-dialog")], []])
     cdp6.cards = [card]
     r6 = Runner(cdp6)

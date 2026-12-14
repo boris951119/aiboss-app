@@ -51,13 +51,13 @@ def chk(name: str, cond: bool, detail: str = "") -> None:
 
 
 GROUPS = [
-    {"position": "甲方向", "keyword": "甲", "cities": ["北京", "天津"],
+    {"position": "甲方向", "keyword": "甲", "cities": ["城市1", "城市2"],
      "salary_min": 25, "source": "user", "filters": [], "skipped": [],
      "city_control": "城市", "enabled": True},
-    {"position": "乙方向", "keyword": "乙", "cities": ["天津"],
+    {"position": "乙方向", "keyword": "乙", "cities": ["城市2"],
      "salary_min": 0, "source": "profile", "filters": [], "skipped": [],
      "city_control": "城市", "enabled": True},
-    {"position": "丙方向", "keyword": "丙", "cities": ["北京"],
+    {"position": "丙方向", "keyword": "丙", "cities": ["城市1"],
      "salary_min": 30, "source": "ai", "filters": [], "skipped": [],
      "city_control": "城市", "enabled": True},
 ]
@@ -132,7 +132,7 @@ class FakeRunner(cdp_run.CdpRunner):
 class FakeSearchplan:
     @staticmethod
     def plan() -> dict:
-        return {"keyword": "甲", "cities": ["北京", "天津"], "filters": [],
+        return {"keyword": "甲", "cities": ["城市1", "城市2"], "filters": [],
                 "skipped": [], "city_control": "城市", "enabled": True,
                 "position_count": len(GROUPS)}
 
@@ -216,7 +216,7 @@ def main() -> int:
             chk(f"{name} 投成 4 个（两轮各 3/1）" if False else
                 f"{name} 有成功计数", st["success"] > 0, str(st))
         chk("甲方向第一轮就投满 3（所以甲搜了两个城市才够）",
-            ("甲", "北京") in r.searches and ("甲", "天津") in r.searches,
+            ("甲", "城市1") in r.searches and ("甲", "城市2") in r.searches,
             str(r.searches[:8]))
 
         print("\n判据 28-3｜BOSS 已沟通的卡不计成功")
@@ -239,24 +239,24 @@ def main() -> int:
         # （不同卡，才算"跨方向重复"）。
         two_words = [
             {"position": "卡甲", "keyword": "词一", "label": "卡甲·词一", "card_words": 2,
-             "is_first_word": True, "cities": ["北京"], "salary_min": 20,
+             "is_first_word": True, "cities": ["城市1"], "salary_min": 20,
              "source": "user", "filters": [], "skipped": [], "city_control": "城市",
              "enabled": True},
             {"position": "卡甲", "keyword": "词二", "label": "卡甲·词二", "card_words": 2,
-             "is_first_word": False, "cities": ["北京"], "salary_min": 20,
+             "is_first_word": False, "cities": ["城市1"], "salary_min": 20,
              "source": "user", "filters": [], "skipped": [], "city_control": "城市",
              "enabled": True},
             {"position": "卡乙", "keyword": "词三", "label": "卡乙", "card_words": 1,
-             "is_first_word": True, "cities": ["北京"], "salary_min": 20,
+             "is_first_word": True, "cities": ["城市1"], "salary_min": 20,
              "source": "user", "filters": [], "skipped": [], "city_control": "城市",
              "enabled": True},
         ]
         # 每次都返回同一个 jobid A 加一条本组新的，制造"同岗被两个词搜到"
         per_search = {
-            "词一@北京": [{"jobid": "A", "title": "甲岗A", "company": "甲乙", "loc": "北京·朝阳"}],
-            "词二@北京": [{"jobid": "A", "title": "甲岗A", "company": "甲乙", "loc": "北京·朝阳"},
-                       {"jobid": "C", "title": "甲岗C", "company": "甲乙丙", "loc": "北京·海淀"}],
-            "词三@北京": [{"jobid": "C", "title": "甲岗C", "company": "甲乙丙", "loc": "北京·海淀"}],
+            "词一@城市1": [{"jobid": "A", "title": "甲岗A", "company": "甲乙", "loc": "城市1·朝阳"}],
+            "词二@城市1": [{"jobid": "A", "title": "甲岗A", "company": "甲乙", "loc": "城市1·朝阳"},
+                       {"jobid": "C", "title": "甲岗C", "company": "甲乙丙", "loc": "城市1·海淀"}],
+            "词三@城市1": [{"jobid": "C", "title": "甲岗C", "company": "甲乙丙", "loc": "城市1·海淀"}],
         }
 
         class FakeTwo(FakeRunner):
@@ -288,7 +288,7 @@ def main() -> int:
             bool(r2) and r2.group_stats["卡乙"]["dup"] > 0,
             str(r2.group_stats["卡乙"] if r2 else ""))
         chk("两个词都真搜过",
-            bool(r2) and r2.searches[:2] == [("词一", "北京"), ("词二", "北京")],
+            bool(r2) and r2.searches[:2] == [("词一", "城市1"), ("词二", "城市1")],
             str(r2.searches[:3] if r2 else ""))
     finally:
         cdp_run.searchplan = old_searchplan  # type: ignore[assignment]

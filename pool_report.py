@@ -16,7 +16,7 @@
 用法：
   ./.venv/bin/python pool_report.py                       # 台账 + 近 3 天新岗位
   ./.venv/bin/python pool_report.py --days 1              # 只看近 1 天
-  ./.venv/bin/python pool_report.py --pool "北京|AI产品总监"  # 单池子的逐轮记录
+  ./.venv/bin/python pool_report.py --pool "城市1|AI产品总监"  # 单池子的逐轮记录
 """
 
 from __future__ import annotations

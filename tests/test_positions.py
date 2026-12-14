@@ -56,8 +56,8 @@ def main() -> int:
 
         print("\n判据 22-2｜只给 roles 的老写法转成卡，一个字都不丢")
         g1 = goal.normalize({"roles": ["AI产品经理", "AI讲师"],
-                             "cities": ["北京", "天津"],
-                             "city_floors": {"北京": 20, "天津": 15}})
+                             "cities": ["城市1", "城市2"],
+                             "city_floors": {"城市1": 20, "城市2": 15}})
         chk("两张卡", names(g1) == ["AI产品经理", "AI讲师"], str(names(g1)))
         chk("source 记成 user", all(p["source"] == "user" for p in g1["positions"]))
         chk("锁住（AI 不许改）", all(p["locked"] for p in g1["positions"]))
@@ -65,31 +65,31 @@ def main() -> int:
 
         print("\n判据 22-3｜每张卡自己的城市与薪资范围（2026-12-11 改，SPEC §75）")
         g2 = goal.normalize({"positions": [
-            {"name": "AI产品经理", "cities": ["北京"], "source": "user"},
-            {"name": "AI讲师", "cities": ["天津"], "source": "user"},
+            {"name": "AI产品经理", "cities": ["城市1"], "source": "user"},
+            {"name": "AI讲师", "cities": ["城市2"], "source": "user"},
         ]}, g1)
         bands = {p["name"]: p["city_bands"] for p in g2["positions"]}
-        chk("北京那张的城市来自卡上的 cities", bands.get("AI产品经理") == {"北京": {}},
+        chk("城市1那张的城市来自卡上的 cities", bands.get("AI产品经理") == {"城市1": {}},
             str(bands))
-        chk("天津那张同理", bands.get("AI讲师") == {"天津": {}}, str(bands))
+        chk("城市2那张同理", bands.get("AI讲师") == {"城市2": {}}, str(bands))
         chk("范围不替用户填（全是空 dict）",
             all(v == {} for b in bands.values() for v in b.values()), str(bands))
 
         explicit = goal.normalize({"positions": [
             {"name": "两地都投", "source": "user",
-             "city_bands": {"北京": {"min": 18, "max": 45},
-                            "天津": {"min": 13, "max": 45}}}]}, g1)
+             "city_bands": {"城市1": {"min": 18, "max": 45},
+                            "城市2": {"min": 13, "max": 45}}}]}, g1)
         chk("显式写的范围原样保留",
             explicit["positions"][0]["city_bands"] ==
-            {"北京": {"min": 18, "max": 45}, "天津": {"min": 13, "max": 45}},
+            {"城市1": {"min": 18, "max": 45}, "城市2": {"min": 13, "max": 45}},
             str(explicit["positions"][0]))
-        chk("城市由 range 的键派生", explicit["cities"] == ["北京", "天津"],
+        chk("城市由 range 的键派生", explicit["cities"] == ["城市1", "城市2"],
             str(explicit.get("cities")))
 
         print("\n判据 22-4｜上限 5，优先级 user > profile > ai")
-        many = ([{"name": f"ai{i}", "source": "ai", "cities": ["北京"]} for i in range(3)]
-                + [{"name": f"p{i}", "source": "profile", "cities": ["北京"]} for i in range(3)]
-                + [{"name": "手写", "source": "user", "cities": ["北京"]}])
+        many = ([{"name": f"ai{i}", "source": "ai", "cities": ["城市1"]} for i in range(3)]
+                + [{"name": f"p{i}", "source": "profile", "cities": ["城市1"]} for i in range(3)]
+                + [{"name": "手写", "source": "user", "cities": ["城市1"]}])
         g3 = goal.normalize({"positions": many}, g1)
         chk("最多 5 张", len(g3["positions"]) == 5, str(len(g3["positions"])))
         chk("用户手写的一定在", "手写" in names(g3), str(names(g3)))
@@ -97,8 +97,8 @@ def main() -> int:
             sum(1 for p in g3["positions"] if p["source"] == "ai") == 1, str(names(g3)))
 
         print("\n判据 22-5｜profile 前 2 个方向必须在")
-        g4 = goal.normalize({"roles": ["AI产品经理"], "cities": ["北京", "天津"],
-                             "city_floors": {"北京": 20, "天津": 15}}, None)
+        g4 = goal.normalize({"roles": ["AI产品经理"], "cities": ["城市1", "城市2"],
+                             "city_floors": {"城市1": 20, "城市2": 15}}, None)
         tops = [r["name"] for r in goal._profile_roles()[:2]]
         got = names(dict(g4, positions=goal.autofill_positions(g4)))
         chk("profile 前 2 都在卡上",
@@ -110,7 +110,7 @@ def main() -> int:
 
         print("\n判据 22-6｜AI 精配五条校验")
         others = [{"name": "AI产品经理"}]
-        gx = dict(g4, exclude_directions=["增长"], cities=["北京", "天津"])
+        gx = dict(g4, exclude_directions=["增长"], cities=["城市1", "城市2"])
         cases = [
             ({"name": "AI产品经理", "why": "你做过三角色分工和成本管控"}, "重名"),
             ({"name": "AI解决方案", "why": "不错"}, "空话"),
@@ -144,10 +144,10 @@ def main() -> int:
 
         print("\n判据 22-9｜老卡（确认过、只有 roles）读出来就迁移")
         goal.GOAL_FILE.write_text(json.dumps({
-            "draft": {"roles": ["AI产品经理"], "cities": ["北京", "天津"],
-                      "city_floors": {"北京": 20, "天津": 15}},
-            "confirmed": {"roles": ["AI产品经理"], "cities": ["北京", "天津"],
-                          "city_floors": {"北京": 20, "天津": 15}},
+            "draft": {"roles": ["AI产品经理"], "cities": ["城市1", "城市2"],
+                      "city_floors": {"城市1": 20, "城市2": 15}},
+            "confirmed": {"roles": ["AI产品经理"], "cities": ["城市1", "城市2"],
+                          "city_floors": {"城市1": 20, "城市2": 15}},
         }, ensure_ascii=False), encoding="utf-8")
         st = goal.load()
         chk("draft 迁出 1 张", len(st["draft"]["positions"]) == 1, str(names(st["draft"])))
@@ -159,15 +159,15 @@ def main() -> int:
         print("\n判据 22-10｜搜索计划按卡展开，各搜各的城市")
         goal.GOAL_FILE.write_text(json.dumps({"draft": {
             "positions": [
-                {"name": "AI产品经理", "cities": ["北京"], "salary_min": 20, "source": "user"},
-                {"name": "AI讲师", "cities": ["天津"], "salary_min": 15, "source": "user"},
+                {"name": "AI产品经理", "cities": ["城市1"], "salary_min": 20, "source": "user"},
+                {"name": "AI讲师", "cities": ["城市2"], "salary_min": 15, "source": "user"},
             ],
-            "cities": ["北京", "天津"], "city_floors": {"北京": 20, "天津": 15},
+            "cities": ["城市1", "城市2"], "city_floors": {"城市1": 20, "城市2": 15},
         }}, ensure_ascii=False), encoding="utf-8")
         groups = searchplan.plan_all()
         chk("组数 == 卡数", len(groups) == 2, str(len(groups)))
-        chk("第 1 组只搜自己的城市", groups[0]["cities"] == ["北京"], str(groups[0]["cities"]))
-        chk("第 2 组只搜自己的城市", groups[1]["cities"] == ["天津"], str(groups[1]["cities"]))
+        chk("第 1 组只搜自己的城市", groups[0]["cities"] == ["城市1"], str(groups[0]["cities"]))
+        chk("第 2 组只搜自己的城市", groups[1]["cities"] == ["城市2"], str(groups[1]["cities"]))
         chk("关键词取 keywords[0]", all(g["keyword"] == g["position"] for g in groups))
         b = searchplan.brief()
         # 2026-12-05 起执行层按组逐组跑（SPEC 17），「其余未执行」这句没意义了，
@@ -180,34 +180,34 @@ def main() -> int:
         chk("预览按草稿算", len(prev) == 2, str(len(prev)))
 
         print("\n判据 46｜AI 精配不许把用户删过的方向推回来")
-        card = {"exclude_directions": [], "cities": ["北京", "天津"],
+        card = {"exclude_directions": [], "cities": ["城市1", "城市2"],
                 "dismissed": ["AI解决方案架构师"]}
         why = "主导多智能体产品设计，具备架构与落地能力"
         ok, w = goal.check_ai_position(
-            {"name": "AI解决方案架构师", "why": why, "cities": ["北京"]}, [], card)
+            {"name": "AI解决方案架构师", "why": why, "cities": ["城市1"]}, [], card)
         chk("原样推回来被拒", not ok and "删过" in w, w)
         ok, w = goal.check_ai_position(
-            {"name": "AI解决方案架构师（售前）", "why": why, "cities": ["北京"]},
+            {"name": "AI解决方案架构师（售前）", "why": why, "cities": ["城市1"]},
             [], card)
         chk("换个后缀推回来也被拒", not ok and "删过" in w, w)
         ok, _ = goal.check_ai_position(
-            {"name": "AI产品经理", "why": why, "cities": ["北京"]}, [], card)
+            {"name": "AI产品经理", "why": why, "cities": ["城市1"]}, [], card)
         chk("没删过的方向照常放", ok)
         # 太短的方向名不做包含匹配：「AI」删过不该封掉「AI产品经理」
         ok, _ = goal.check_ai_position(
-            {"name": "AI产品经理", "why": why, "cities": ["北京"]}, [],
-            {"exclude_directions": [], "cities": ["北京"], "dismissed": ["AI"]})
+            {"name": "AI产品经理", "why": why, "cities": ["城市1"]}, [],
+            {"exclude_directions": [], "cities": ["城市1"], "dismissed": ["AI"]})
         chk("短名不误伤长名", ok)
 
         print("\n判据 50｜一张卡配多个词：每个词各成一组，不再只跑 keywords[0]")
         goal.GOAL_FILE.write_text(json.dumps({"draft": {
             "positions": [
                 {"name": "高级管理岗", "keywords": ["AI负责人", "AI产品总监"],
-                 "cities": ["北京"], "salary_min": 20, "source": "user"},
+                 "cities": ["城市1"], "salary_min": 20, "source": "user"},
                 {"name": "AI产品经理", "keywords": ["AI产品经理"],
-                 "cities": ["天津"], "salary_min": 15, "source": "user"},
+                 "cities": ["城市2"], "salary_min": 15, "source": "user"},
             ],
-            "cities": ["北京", "天津"], "city_floors": {"北京": 20, "天津": 15},
+            "cities": ["城市1", "城市2"], "city_floors": {"城市1": 20, "城市2": 15},
         }}, ensure_ascii=False), encoding="utf-8")
         gs = searchplan.plan_all()
         chk("2 张卡 3 个词 → 3 组", len(gs) == 3, str([x["label"] for x in gs]))
@@ -221,7 +221,7 @@ def main() -> int:
             [x["label"] for x in gs] == ["高级管理岗·AI负责人", "高级管理岗·AI产品总监",
                                         "AI产品经理"],
             str([x["label"] for x in gs]))
-        chk("城市按卡各搜各的", gs[0]["cities"] == ["北京"] and gs[2]["cities"] == ["天津"],
+        chk("城市按卡各搜各的", gs[0]["cities"] == ["城市1"] and gs[2]["cities"] == ["城市2"],
             f'{gs[0]["cities"]} / {gs[2]["cities"]}')
         # 「每个方向每轮 20 个」是方向的预算：2 词的卡按词均分后合计仍是 20，
         # 不能变成 40（那会把别的方向的配额挤掉）
@@ -238,8 +238,8 @@ def main() -> int:
         # 一张卡最多 3 个词（goal._clean_position 截断），第 4 个不该凭空多出一组
         goal.GOAL_FILE.write_text(json.dumps({"draft": {
             "positions": [{"name": "AI产品经理", "keywords": ["a", "b", "c", "d"],
-                           "cities": ["北京"], "salary_min": 20, "source": "user"}],
-            "cities": ["北京"], "city_floors": {"北京": 20},
+                           "cities": ["城市1"], "salary_min": 20, "source": "user"}],
+            "cities": ["城市1"], "city_floors": {"城市1": 20},
         }}, ensure_ascii=False), encoding="utf-8")
         chk("第 4 个词被截断", len(searchplan.plan_all()) == 3,
             str([x["keyword"] for x in searchplan.plan_all()]))

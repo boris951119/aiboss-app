@@ -251,7 +251,7 @@ def remaining_cities(cities: list[str], keyword: str,
                      now: datetime | None = None) -> tuple[list[str], list[tuple[str, str]]]:
     """把要搜的城市过一遍冷却，返回 (能搜的, [(跳过的城市, 原因)])。
 
-    词相同、城市不同就是不同池子：北京干了不代表天津干了。
+    词相同、城市不同就是不同池子：城市1干了不代表城市2干了。
     """
     ok, skipped = [], []
     for c in cities or [""]:

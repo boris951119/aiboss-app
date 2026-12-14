@@ -64,7 +64,7 @@ def fake_chat(fail_segs=(), per_seg=3, head=None):
                              for k in range(1, per_seg + 1)]}
         return head if head is not None else {
             "headline": "AI产品负责人", "years": 8, "degree": "本科",
-            "major": "物流工程", "cities": ["天津"]}
+            "major": "物流工程", "cities": ["城市2"]}
 
     return chat, calls
 
@@ -126,7 +126,7 @@ def main() -> int:
             "不抽能力标签" in head_call["sys"], "")
         chk("headline 照抄", out["headline"] == "AI产品负责人", out["headline"])
         chk("years 转成数字", out["years"] == 8.0, str(out["years"]))
-        chk("cities 保留", out["cities"] == ["天津"], str(out["cities"]))
+        chk("cities 保留", out["cities"] == ["城市2"], str(out["cities"]))
 
         tags._RESUME_FAILED = False
         chat2, _ = fake_chat(head={"headline": "x", "years": "8 年", "degree": "MBA",

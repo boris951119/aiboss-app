@@ -112,7 +112,7 @@ def suggest(n: int = ROOT_N, g: dict | None = None) -> dict:
     if not cities:
         return {"ok": False, "positions": [], "dropped": [], "reason": "no_cities",
                 "note": "目标卡还没城市，先定城市再配方向",
-                "hint": "在「编辑」里填一个城市（北京/天津），保存后再点一次。"}
+                "hint": "在「编辑」里填一个城市（城市1/城市2），保存后再点一次。"}
 
     lines = [f"已有方向：{'、'.join(p['name'] for p in have) or '（无）'}",
              f"可投城市：{'、'.join(cities)}",

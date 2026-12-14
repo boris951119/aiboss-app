@@ -29,7 +29,7 @@ def chk(name: str, cond: bool, detail: str = "") -> None:
 
 def row(word: str, n: int, ok: int, parsed: int, high: float) -> dict:
     return {"position": "甲", "word": word, "why": "",
-            "cities": [{"city": "北京",
+            "cities": [{"city": "城市1",
                         "stats": {"n": n, "ok": ok, "parsed": parsed,
                                   "p50_high": high}}]}
 
